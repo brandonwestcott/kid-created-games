@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Fish for Kitty & Penguin</title>
+<style>
+  /* ---------- Page + canvas ---------- */
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #034a7a;
+    font-family: 'Comic Sans MS', 'Chalkboard SE', cursive, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: none; }
+
+  /* ---------- Top bar (score + powers + mute) ---------- */
+  #hud {
+    position: fixed; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 12px; pointer-events: none; flex-wrap: wrap;
+  }
+  #bucket {
+    background: rgba(255,255,255,0.92); border-radius: 22px; padding: 8px 16px;
+    font-size: 28px; font-weight: bold; color: #035;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.25); display: flex; align-items: center; gap: 10px;
+  }
+  #bar { width: 160px; height: 22px; background: #cde; border-radius: 12px; overflow: hidden; }
+  #barFill { height: 100%; width: 0%; background: linear-gradient(90deg,#ffb703,#fb8500); transition: width 0.3s; }
+  #bucket.bump { animation: bump 0.3s; }
+  @keyframes bump { 50% { transform: scale(1.12); } }
+  /* Power badges (shown only while a power is on) */
+  .power {
+    font-size: 26px; font-weight: bold; color: #fff; padding: 6px 14px; border-radius: 20px;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.25); animation: glow 0.6s infinite alternate;
+  }
+  #pShield { background: #3aa0ff; }
+  #pSpeed  { background: #ff5fa2; }
+  #pMagnet { background: #e0a800; }
+  @keyframes glow { to { transform: scale(1.08); } }
+  #sharkCount { background: #5a6b7d; color: #fff; font-size: 26px; font-weight: bold; padding: 6px 14px;
+    border-radius: 20px; box-shadow: 0 4px 0 rgba(0,0,0,0.25); }
+  #bossBar {
+    position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); width: min(560px, 90vw);
+    background: rgba(0,0,0,0.55); border: 4px solid #ffd000; border-radius: 20px; padding: 6px 12px;
+    color: #fff; font-size: 24px; font-weight: bold; text-align: center; pointer-events: none;
+  }
+  #bossHp { height: 22px; background: #400; border-radius: 12px; overflow: hidden; margin-top: 4px; }
+  #bossHpFill { height: 100%; width: 100%; background: linear-gradient(90deg,#ff3b3b,#ff9f1c); transition: width 0.3s; }
+  #muteBtn {
+    margin-left: auto; pointer-events: auto; font-size: 34px; width: 64px; height: 64px;
+    border-radius: 50%; border: 4px solid #fff; background: #ffb703; cursor: pointer;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.25);
+  }
+
+  /* ---------- Big screens (start + win) ---------- */
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(0, 40, 80, 0.6); color: #fff; padding: 20px; box-sizing: border-box;
+  }
+  .screen h1 { font-size: clamp(34px, 7vw, 70px); margin: 0 0 10px; text-shadow: 3px 3px 0 #024; }
+  .screen p  { font-size: clamp(18px, 3vw, 28px); margin: 5px 0; text-shadow: 2px 2px 0 #024; }
+  .bigBtn {
+    margin-top: 24px; font-size: clamp(30px, 5vw, 46px); font-family: inherit; font-weight: bold;
+    padding: 16px 48px; border-radius: 40px; border: 6px solid #fff; cursor: pointer;
+    background: #2ec27e; color: #fff; box-shadow: 0 8px 0 #1a7a4e;
+  }
+  .bigBtn:active { transform: translateY(6px); box-shadow: 0 2px 0 #1a7a4e; }
+  .hidden { display: none !important; }
+
+  /* Cat + penguin happy dance on the win screen */
+  .pets { font-size: clamp(80px, 16vw, 150px); position: relative; height: 1.3em; width: 4em; }
+  .pet { position: absolute; bottom: 0; animation: dance 0.6s ease-in-out infinite alternate; }
+  .pet.cat { left: 0.2em; }
+  .pet.peng { right: 0.2em; animation-delay: 0.3s; }
+  @keyframes dance {
+    0%   { transform: translateY(0) rotate(-12deg); }
+    100% { transform: translateY(-0.35em) rotate(12deg); }
+  }
+  /* Fish that fly into the pets' mouths */
+  .munch { position: absolute; font-size: 0.4em; animation: munch 0.9s ease-in forwards; }
+  @keyframes munch {
+    0%   { transform: translate(var(--sx), -2.2em) scale(1); opacity: 1; }
+    100% { transform: translate(0, 0) scale(0.2); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="bucket">🐱🐧 <span id="score">20</span> 🐟 <div id="bar"><div id="barFill"></div></div></div>
+  <div id="sharkCount">🦈 0 / 20</div>
+  <div class="power hidden" id="pShield">🛡️ Shield</div>
+  <div class="power hidden" id="pSpeed">💨 Speed</div>
+  <div class="power hidden" id="pMagnet">🧲 Magnet</div>
+  <button id="muteBtn" aria-label="Sound on/off">🔊</button>
+</div>
+
+<!-- Boss health bar -->
+<div id="bossBar" class="hidden"><span id="bossName">👑 BOSS SHARK</span> <span id="bossHpText">60,000,000</span>
+  <div id="bossHp"><div id="bossHpFill"></div></div>
+</div>
+
+<!-- Start screen -->
+<div id="startScreen" class="screen">
+  <h1>🐱 Fish for Kitty & Penguin 🐧</h1>
+  <p>🖱️ Swim with the mouse (or your finger, or arrow keys)!</p>
+  <p>🐧🐱 YOU are the penguin and the cat! Catch lots of fish!</p>
+  <p>⚡ Zappy eels: -10 &nbsp; 🦈 Silly sharks: -5 &nbsp; 🐢 Sneaky turtles: -20</p>
+  <p>✨ POWER FISH: 🐡 Bubble Shield &nbsp; 🐠 Super Speed &nbsp; 🌟 Golden Fish Magnet</p>
+  <p>💥 With a power, BONK eels and sharks for <b>2,000 fish</b>!</p>
+  <p>👑 Bonk <b>20 sharks</b> and the <b>BOSS SHARK</b> comes! Beat it and ride it to <b>LEVEL 2</b>!</p>
+  <p>🐙 Level 2: your shark friend helps you beat the <b>GIANT OCTOPUS</b>, then ride it to <b>LEVEL 3</b>!</p>
+  <p>🤖 Level 3: bonk <b>20 octopuses</b>, beat the <b>GIANT WHALE BOT</b> and ride it to <b>LEVEL 4</b>!</p>
+  <p>🌅 Level 4: your Whale Bot friend helps you beat the <b>GIANT WHALE SHARK</b>!</p>
+  <p>🌑 Level 5: bonk <b>20 guys</b>, then beat the FINAL BOSS: the <b>GIANT DEEP DEEP WHALE</b>!</p>
+  <p id="minionStart" class="hidden"></p>
+  <button class="bigBtn" id="playBtn">▶ PLAY!</button>
+</div>
+
+<!-- Win screen -->
+<div id="winScreen" class="screen hidden">
+  <h1 id="winTitle">🎉 YOU BEAT THE GIANT DEEP DEEP WHALE! 🎉</h1>
+  <div class="pets" id="pets">
+    <span class="pet cat">🐱</span>
+    <span class="pet peng">🐧</span>
+  </div>
+  <p>You, the cat and the penguin, ate ALL the fish and did a happy dance!</p>
+  <p id="minionMsg"></p>
+  <p>🎶 Happy Dance Party! 🐔 Bawk bawk! 🎶</p>
+  <button class="bigBtn" id="againBtn">🔁 Play Again!</button>
+</div>
+
+<script>
+/* =====================================================================
+   FISH FOR KITTY & PENGUIN
+   Designed by a 6-year-old! Swim through a big scrolling ocean, catch
+   fish as the penguin + cat team (the penguin swims, the cat rides on
+   its back), and dodge the zappy eels, silly
+   sharks and sneaky turtles.
+
+   POWER FISH give you special abilities for a few seconds:
+     🐡 puffer fish   = Bubble Shield (nothing can get you)
+     🐠 stripey fish  = Super Speed
+     🌟 golden fish   = Fish Magnet (fish swim right to you)
+   While ANY power is on, eels and sharks that bump you get BONKED
+   (dizzy, not hurt!) and drop 2,000 fish. Each bonk in a row doubles.
+
+   BOSS: bonk 20 sharks and the giant 👑 Boss Shark (60 million health)
+   arrives. Only the boss shark swims now. Bonk it with your powers until
+   it's too dizzy to keep going. Then it becomes your friend and you RIDE it
+   to LEVEL 2: the deep, dark ocean, where a GIANT OCTOPUS (1 billion
+   health) squirts ink at you. Your shark BUDDY swims with you and helps.
+   Beat the octopus and RIDE it to LEVEL 3 (the shark says bye). In
+   Level 3 your octopus buddy helps you bonk 20 little octopuses, then
+   the GIANT WHALE BOT (100 quadrillion health) arrives. Beat it and ride
+   it to LEVEL 4, where the whale bot helps you fight the
+   GIANT WHALE SHARK (1 quintillion health). Ride it to LEVEL 5, the
+   deepest deep: bonk 20 guys (sharks, octopuses, eels), then the FINAL
+   BOSS, the GIANT DEEP DEEP WHALE (20 trillion health), arrives. Beat it
+   to WIN! (The kid picked 20 trillion, smaller than the whale shark's
+   health, so its bonks are scaled to make it a fair fight.)
+
+   BABY MINIONS go on a bonking spree: after you bonk something, they
+   chase down EVERY other baddie on the screen, one after another.
+
+   BABY MINIONS: every time you beat the whole game, a baby minion joins
+   your team (up to 10). They swim with you on EVERY level when you play
+   again, and bonk with you too. They're saved in this browser.
+   (Grown-ups: to reset them, run localStorage.removeItem('fishKittyMinions')
+   in the browser console.)
+
+   BUDDIES join in: whenever YOU bonk something, your buddies zoom in and
+   bonk too. BOSSES hit back: every time you bonk a boss that still has
+   health, it bumps you back and you lose a few fish.
+
+   GROWN-UPS: the numbers in SETTINGS below are easy to tweak.
+   ===================================================================== */
+const SETTINGS = {
+  startFish:   20,       // you start with 20 points
+  winFish:     1000000,  // the fish bar fills up at a MILLION (you win by beating the boss)
+  fishValue:   5,        // each normal fish you catch
+  eelZap:      10,       // eels take away 10
+  sharkSteal:  5,        // silly sharks snatch 5
+  turtleSteal: 20,       // sneaky turtles steal 20
+  bonkFish:    2000,     // first bonk during a power gives this many...
+  bonkMaxMult: 64,       // ...then doubles each bonk, up to 64x (128,000)
+  sharksForBoss: 20,          // bonk this many sharks and the boss comes
+  bossHealth:  60000000,      // the boss shark's health: 60 MILLION
+  bossDamage:  2000000,       // first boss bonk in a power; doubles each bonk like normal bonks
+  bossSteal:   50,            // the boss grabs this many fish if it bumps you with no power
+  bossSpeed:   140,           // how fast the boss chases you
+  rideTime:    8,             // seconds you ride the friendly shark to Level 2
+  octoDelay:   5,             // seconds into Level 2 before the octopus shows up
+  octoHealth:  1000000000,    // the giant octopus: a BILLION health
+  octoDamage:  20000000,      // first octopus bonk in a power (doubles each bonk)
+  octoSteal:   100,           // fish the octopus grabs if it bumps you with no power
+  octoSpeed:   110,
+  inkSteal:    20,            // fish you lose if an ink blob hits you
+  octosForBoss: 20,           // level 3: bonk this many little octopuses and the whale bot comes
+  whaleHealth: 1e17,          // the giant whale bot: 100,000,000,000,000,000 (100 quadrillion!)
+  whaleDamage: 2e15,          // first whale bonk in a power (doubles each bonk)
+  whaleSteal:  200,
+  whaleSpeed:  90,
+  boltSteal:   30,            // fish you lose if a whale-bot bolt hits you
+  buddyRest:   0.8,           // seconds a buddy rests after helping
+  maxMinions:  10,            // most baby minions you can collect
+  sharkyHealth: 1e18,         // level 4: the giant whale shark, 1,000,000,000,000,000,000 (a QUINTILLION!)
+  sharkyDamage: 2e16,
+  sharkySteal: 300,
+  sharkySpeed: 100,
+  guysForBoss: 20,            // level 5: bonk this many guys and the final boss comes
+  deepHealth:  20000000000000, // the FINAL BOSS: 20 TRILLION health
+  deepDamage:  400000000000,   // first final-boss bonk in a power (doubles each bonk)
+  deepSteal:   500,
+  deepSpeed:   80,
+  bubbleSteal: 40,            // fish you lose if a big whale bubble bops you
+  minionRush:  4,             // seconds baby minions keep chasing baddies after you bonk
+  minionRest:  0.25,
+  musicVolume: 0.35,          // how loud the funky boss music is (0 = off, 1 = loud)          // baby minions only rest a tiny bit between bonks
+  powerTime:   8,        // seconds each power lasts
+  powerEvery:  [5, 8],   // a power fish shows up every 5-8 seconds
+  safeTime:    1.5,      // seconds you blink and can't be hit after a bump
+  swimSpeed:   240,      // normal swim speed (pixels per second)
+  fastSpeed:   480,      // swim speed with Super Speed (and while riding)
+  magnetRange: 450,      // how far the magnet pulls fish from
+  fishScaredRange: 200,  // fish start swimming away when you get this close
+  fishFleeSpeed: 150,    // how fast scared fish swim away (you swim 240, so you can catch them)
+};
+
+/* ---------- Canvas setup ---------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W, H, S; // width, height, and a "size unit" based on screen size
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  S = Math.min(W, H) / 11;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- Sound (Web Audio, no files) ---------- */
+let audio = null, muted = false;
+function beep(freq, dur, type = 'sine', slideTo = null, vol = 0.18, delay = 0) {
+  if (muted || !audio) return;
+  const t = audio.currentTime + delay;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + dur);
+}
+const sounds = {
+  catch:  () => { beep(660, 0.1, 'sine'); beep(990, 0.12, 'sine', null, 0.15, 0.07); },
+  power:  () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.12, 'square', null, 0.08, i * 0.07)),
+  bonk:   () => { beep(180, 0.15, 'square', 90, 0.15); [1200, 1500, 1800].forEach((f, i) => beep(f, 0.1, 'triangle', null, 0.1, 0.1 + i * 0.06)); },
+  zap:    () => { beep(120, 0.35, 'sawtooth', 60, 0.12); beep(900, 0.15, 'square', 300, 0.05); },
+  shark:  () => { beep(500, 0.25, 'triangle', 250); beep(450, 0.3, 'triangle', 200, 0.15, 0.25); }, // "wah-wah"
+  turtle: () => { beep(220, 0.2, 'sine', 160); beep(180, 0.25, 'sine', 120, 0.15, 0.2); },
+  win:    () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', null, 0.2, i * 0.15)),
+};
+document.getElementById('muteBtn').onclick = (e) => {
+  muted = !muted;
+  e.target.textContent = muted ? '🔇' : '🔊';
+  if (musicGain) musicGain.gain.value = muted ? 0 : SETTINGS.musicVolume;
+};
+
+/* ---------- FUNKY BOSS MUSIC (all made with Web Audio, no files) ----------
+   Each boss gets its own groove. A tiny "sequencer" plays 16 steps per bar:
+   kick drum, snare, hi-hats, a bouncy bass line and short "chk" chord stabs.
+   Numbers in the patterns are notes counted up from the boss's root note. */
+const FUNK = {
+  //          speed      lowest note   bass sound        stab sound
+  shark:     { bpm: 112, root: 110.0, bassWave: 'sawtooth', stabWave: 'square',   name: 'Shark Shuffle' },
+  octopus:   { bpm: 104, root: 82.41, bassWave: 'sawtooth', stabWave: 'triangle', name: 'Octo Groove' },
+  whale:     { bpm: 122, root: 73.42, bassWave: 'square',   stabWave: 'square',   name: 'Robot Boogie', bleeps: true },
+  sharky:    { bpm: 116, root: 98.00, bassWave: 'sawtooth', stabWave: 'square',   name: 'Spotty Strut' },
+  deepwhale: { bpm: 96,  root: 65.41, bassWave: 'sawtooth', stabWave: 'triangle', name: 'Deep Deep Funk', wobble: true },
+  // The win-screen HAPPY DANCE PARTY song: an original happy tune in C major, with chicken clucks!
+  party:     { bpm: 124, root: 130.81, bassWave: 'triangle', stabWave: 'square', name: 'Happy Dance Party',
+               chord: [12, 16, 19],
+               bass: [[0, null, null, 0,  null, null, 7, null,  5, null, null, 5,  null, 7, null, null],
+                      [5, null, null, 5,  null, null, 9, null,  7, null, null, 7,  null, 2, 4, null]],
+               // melody notes (counted up from two octaves above the root); 4 bars long
+               melody: [[0, null, 4, null,  7, null, 4, null,  9, null, 7, null,  4, null, null, null],
+                        [5, null, 5, 4,  2, null, 4, null,  0, null, null, null,  null, null, null, null],
+                        [7, null, 7, 9,  7, null, 4, null,  5, null, 5, 7,  5, null, 2, null],
+                        [4, null, 2, null,  0, null, 12, null,  null, null, null, null,  null, null, null, null]],
+               clucks: [[], [12, 14], [], [10, 12, 14]] }, // bawk bawk! (step numbers in each bar)
+};
+// 16 steps per bar; null = rest. Minor-pentatonic funk bass.
+const BASS_A = [0, null, null, 0,  null, null, 12, 0,  null, null, 10, null,  7, null, 5, 3];
+const BASS_B = [0, null, 12, null, 0, null, 10, 12,  null, 7, null, 5,  null, 3, 5, null];
+const KICK   = [1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 1,  0, 0, 0, 0];
+const SNARE  = [0, 0, 0, 0,  1, 0, 0, .3, 0, 0, 0, 0,  1, 0, .3, 0];   // .3 = quiet "ghost" snare
+const STAB   = [0, 0, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1,  0, 0, 1, 0];
+let musicGain = null, music = null, noiseBuf = null;
+
+function makeNoise() {
+  noiseBuf = audio.createBuffer(1, audio.sampleRate * 0.5, audio.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function mTone(freq, t, dur, wave, vol, cutoff, slideTo) {
+  const o = audio.createOscillator(), g = audio.createGain(), f = audio.createBiquadFilter();
+  o.type = wave; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 6; // squelchy funk filter
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(f).connect(g).connect(musicGain);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function mNoise(t, dur, vol, hp) {
+  const src = audio.createBufferSource(), g = audio.createGain(), f = audio.createBiquadFilter();
+  src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(musicGain);
+  src.start(t); src.stop(t + dur + 0.02);
+}
+const note = (root, semis) => root * Math.pow(2, semis / 12);
+// A silly chicken "BAWK!": a quick squawky pitch wobble
+function cluck(t) {
+  const o = audio.createOscillator(), g = audio.createGain(), f = audio.createBiquadFilter();
+  o.type = 'square';
+  o.frequency.setValueAtTime(650, t);
+  o.frequency.linearRampToValueAtTime(1000, t + 0.04);
+  o.frequency.linearRampToValueAtTime(520, t + 0.13);
+  f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.18, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  o.connect(f).connect(g).connect(musicGain);
+  o.start(t); o.stop(t + 0.17);
+}
+
+function playStep(m, step, t, sp) {
+  const c = m.cfg, bar = Math.floor(m.step / 16);
+  if (KICK[step]) mTone(150, t, 0.18, 'sine', 0.9, 2000, 45);                  // boom
+  if (SNARE[step]) { mNoise(t, 0.14, 0.45 * SNARE[step], 1500); mTone(190, t, 0.08, 'triangle', 0.25 * SNARE[step], 3000); } // tak
+  mNoise(t, step % 4 === 2 ? 0.12 : 0.03, step % 2 ? 0.12 : 0.2, 7000);       // tss tss (open hat on the "and")
+  const bass = c.bass ? c.bass[bar % c.bass.length][step] : (bar % 2 ? BASS_B : BASS_A)[step];
+  if (bass !== null) {
+    const cutoff = c.wobble ? 500 + Math.sin(m.step * 0.6) * 350 : 900;      // the deep whale's bass goes "wub wub"
+    mTone(note(c.root, bass), t, sp * 0.9, c.bassWave, 0.35, cutoff);
+  }
+  if (STAB[step]) for (const n of c.chord || [12, 15, 19, 22])               // "chk" chord (funky minor-7 for bosses)
+    mTone(note(c.root, n + 12), t, 0.09, c.stabWave, 0.05, 2600);
+  if (c.melody) {                                                             // the tune you can hum along to
+    const m2 = c.melody[bar % c.melody.length][step];
+    if (m2 !== null) mTone(note(c.root, m2 + 24), t, sp * 1.7, 'square', 0.07, 3200);
+  }
+  if (c.clucks && c.clucks[bar % c.clucks.length].includes(step)) cluck(t); // bawk!
+  if (c.bleeps && step % 4 === 3) mTone(note(c.root, 36 + [0, 7, 10, 12][bar % 4]), t, 0.06, 'square', 0.05, 5000); // robot bleeps
+}
+function startMusic(kind) {
+  stopMusic();
+  if (!audio || !musicGain) return;
+  if (!noiseBuf) makeNoise();
+  music = { kind, cfg: FUNK[kind], step: 0, next: audio.currentTime + 0.05 };
+  music.timer = setInterval(() => { // schedule notes a little ahead so the beat stays steady
+    const sp = 60 / music.cfg.bpm / 4;
+    while (music.next < audio.currentTime + 0.15) {
+      const swing = music.step % 2 ? sp * 0.12 : 0; // a little funky swing
+      playStep(music, music.step % 16, music.next + swing, sp);
+      music.next += sp; music.step++;
+    }
+  }, 25);
+}
+function stopMusic() {
+  if (music) clearInterval(music.timer);
+  music = null;
+}
+// Called every frame: funky music plays whenever a boss is fighting you
+function updateMusic() {
+  const want = state === 'win' ? 'party'                                   // happy dance party song on the win screen!
+    : state === 'play' && boss && !boss.beaten && !boss.friendly ? boss.kind : null;
+  if (want !== (music && music.kind)) want ? startMusic(want) : stopMusic();
+}
+
+/* ---------- Game state ----------
+   The ocean is endless sideways. Everything has a "world" x position,
+   and the camera (cam.x) follows the swimmer so the ocean scrolls.   */
+let state = 'start';     // 'start' | 'play' | 'win'
+let score, things, popups, sparks, confetti, player, timers, cam, powers, combo;
+let sharksBonked, boss, millionCheered;
+let minions = [];  // baby minions you've earned by beating the game (they come on every level)
+let babyCount = 0;
+let minionRush = 0; // seconds left in a baby-minion bonking spree
+try { babyCount = Math.min(10, Number(localStorage.getItem('fishKittyMinions')) || 0); } catch (e) {}
+let buddies = [];  // friends who swim with you and help: shark (L2), octopus (L3), cat + penguin (L4)
+let level = 1;     // 1 = sunny ocean, 2 = the deep with the octopus
+let ride = null;   // while riding the friendly boss shark: { t: seconds left }
+const pointer = { x: 0, y: 0 };
+let useKeys = false;
+const keys = {};
+
+function resetGame() {
+  score = SETTINGS.startFish;
+  things = [];   // fish, power fish, eels, sharks, turtles
+  popups = [];   // floating words like "+5"
+  sparks = [];   // little fish flying up to the score when you bonk
+  confetti = [];
+  cam = { x: 0 };
+  player = { x: W / 2, y: H / 2, face: 1, safe: 0, wiggle: 0 };
+  pointer.x = W / 2; pointer.y = H / 2;
+  powers = { shield: 0, speed: 0, magnet: 0 }; // seconds left on each power
+  combo = 0;
+  sharksBonked = 0;
+  boss = null;          // the Boss Shark (null until 20 sharks are bonked)
+  millionCheered = false;
+  level = 1; ride = null; inkSplat = 0; buddies = [];
+  minions = Array.from({ length: babyCount }, (_, i) =>
+    Object.assign(makeBuddy('minion', '👶', W / 2 - S * (1 + i), H / 2), { hue: 50, bob: i * 1.7 })); // all sunny yellow!
+  document.getElementById('bossBar').classList.add('hidden');
+  timers = { fish: 0, eel: 2, shark: 4, turtle: 9, power: 2, octo: 0 };
+  updateHud();
+}
+// Background bubbles that float up forever (just for looks)
+const bubbles = Array.from({ length: 40 }, () => ({ x: Math.random() * 2000, y: Math.random() * 1200, r: 2 + Math.random() * 6, v: 20 + Math.random() * 40 }));
+
+/* ---------- Controls: mouse, finger, or arrow keys ---------- */
+canvas.addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; useKeys = false; });
+canvas.addEventListener('pointerdown', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; useKeys = false; });
+window.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow')) { keys[e.key] = true; useKeys = true; e.preventDefault(); } });
+window.addEventListener('keyup',   (e) => { keys[e.key] = false; });
+
+/* ---------- Making sea creatures ---------- */
+function rand(a, b) { return a + Math.random() * (b - a); }
+const POWER_FISH = {
+  shield: { emoji: '🐡', glow: '#3aa0ff', name: '🛡️ BUBBLE SHIELD!' },
+  speed:  { emoji: '🐠', glow: '#ff5fa2', name: '💨 SUPER SPEED!' },
+  magnet: { emoji: '🐟', glow: '#ffd000', name: '🧲 FISH MAGNET!' }, // golden fish
+};
+
+// Creatures swim in from just off the left or right edge of the screen
+function spawn(kind, power) {
+  const fromLeft = Math.random() < 0.5;
+  const t = { kind, y: rand(H * 0.18, H * 0.88), dir: fromLeft ? 1 : -1, phase: Math.random() * 6, done: false };
+  if (kind === 'fish')   { t.emoji = '🐟'; t.size = S * 0.8; t.speed = rand(70, 150); }
+  if (kind === 'power')  { t.power = power; t.emoji = POWER_FISH[power].emoji; t.size = S * 1.1; t.speed = rand(60, 100); }
+  if (kind === 'shark')  { t.emoji = '🦈'; t.size = S * 1.7; t.speed = rand(110, 160); }
+  if (kind === 'octo')   { t.emoji = '🐙'; t.size = S * 1.4; t.speed = rand(90, 140); } // little octopuses (level 3)
+  if (kind === 'turtle') { t.emoji = '🐢'; t.size = S * 1.3; t.speed = rand(50, 80); }
+  if (kind === 'eel')    { t.size = S * 2.6; t.speed = rand(60, 110); }
+  t.x = fromLeft ? cam.x - t.size * 1.5 : cam.x + W + t.size * 1.5;
+  things.push(t);
+}
+
+/* ---------- Main loop ---------- */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (state === 'play') update(dt);
+  updateMusic();
+  updateConfetti(dt);
+  draw(now / 1000);
+  requestAnimationFrame(loop);
+}
+
+const powered = () => powers.shield > 0 || powers.speed > 0 || powers.magnet > 0;
+
+function update(dt) {
+  // --- Move the swimmer toward the mouse (mouse is on screen, so add the camera) ---
+  const maxSpeed = (powers.speed > 0 || ride) ? SETTINGS.fastSpeed : SETTINGS.swimSpeed;
+  let tx, ty;
+  if (useKeys) {
+    const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+    const ky = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+    tx = player.x + kx * 200; ty = player.y + ky * 200;
+  } else {
+    tx = pointer.x + cam.x; ty = pointer.y;
+  }
+  ty = Math.max(S * 1.8, Math.min(H - S * 0.6, ty));
+  const dx = tx - player.x, dy = ty - player.y, dist = Math.hypot(dx, dy);
+  if (dist > 1) {
+    const step = Math.min(dist, Math.min(maxSpeed, dist * 5) * dt); // slows down gently near the mouse
+    player.x += dx / dist * step;
+    player.y += dy / dist * step;
+    if (Math.abs(dx) > 6) player.face = dx > 0 ? 1 : -1;
+  }
+  player.wiggle += dt * (powers.speed > 0 ? 16 : 8);
+  player.safe = Math.max(0, player.safe - dt);
+
+  // --- Camera follows the swimmer, so the whole ocean moves ---
+  cam.x += (player.x - W / 2 - cam.x) * Math.min(1, dt * 3);
+
+  // --- Powers count down. When they all run out, the bonk combo resets ---
+  for (const p in powers) powers[p] = Math.max(0, powers[p] - dt);
+  if (!powered()) combo = 0;
+
+  // --- Spawn new creatures. More baddies come out while you're powered up (more to bonk!) ---
+  const danger = Math.min(1, Math.log10(Math.max(10, score)) / 6); // 0 .. 1 as you head to a million
+  for (const k in timers) timers[k] -= dt;
+  const extra = powered() ? 2 : 0;
+  if (ride) { // riding the shark: LOTS of fish and no baddies
+    if (timers.fish <= 0 && count('fish') < 16) { spawn('fish'); timers.fish = 0.15; }
+    updateRide(dt);
+  } else {
+  if (timers.fish <= 0 && count('fish') < 8)  { spawn('fish'); timers.fish = rand(0.4, 0.9); }
+  if (timers.eel <= 0 && count('eel') < 1 + Math.floor(danger * 2) + extra) { spawn('eel'); timers.eel = powered() ? rand(1, 2) : rand(3, 5); }
+  if (timers.shark <= 0 && !boss && (level === 1 || level === 5) && count('shark') < 1 + extra) { spawn('shark'); timers.shark = powered() ? rand(1, 2) : rand(5, 8); }
+  if (timers.turtle <= 0 && count('turtle') < 1) { spawn('turtle'); timers.turtle = rand(10, 15); }
+  if (timers.shark <= 0 && !boss && (level === 3 || level === 5) && count('octo') < 1 + extra) { spawn('octo'); timers.shark = powered() ? rand(1, 2) : rand(4, 6); }
+  if ((level === 2 || level === 4) && !boss && timers.octo <= 0) spawnBoss(level === 2 ? 'octopus' : 'sharky');
+  if (timers.power <= 0 && count('power') < 1) {
+    spawn('power', ['shield', 'speed', 'magnet'][Math.floor(Math.random() * 3)]);
+    timers.power = boss ? rand(2, 4) : rand(...SETTINGS.powerEvery); // more powers for the boss fight
+  }
+  if (boss) updateBoss(dt);
+  }
+  minionRush = Math.max(0, minionRush - dt);
+  buddies.forEach((bd, i) => updateBuddy(bd, i, dt));
+  minions.forEach((bd, i) => updateBuddy(bd, i, dt));
+
+  // --- Move creatures + check bumps ---
+  for (const t of things) {
+    t.phase += dt;
+    if (t.kind === 'ink') { // octopus ink blobs fly straight, then fade away
+      t.x += t.vx * dt; t.y += t.vy * dt; t.life -= dt;
+      if (t.life <= 0) t.done = true;
+      if (!near(t.x, t.y, t.size * 0.5 + S * 0.35)) continue;
+      t.done = true;
+      if (powered()) { popup('💦 Pop!', t.x, t.y, '#d7b8ff'); beep(900, 0.08, 'sine', 1400, 0.1); continue; } // powers pop it
+      if (player.safe > 0) continue;
+      if (t.style === 'bubble') { // giant deep whale bubble
+        ouch(SETTINGS.bubbleSteal, '🫧 Bubble bop! -' + SETTINGS.bubbleSteal, '#bfe9ff');
+        beep(500, 0.2, 'sine', 900, 0.12);
+      } else if (t.style === 'bolt') { // whale-bot bolt
+        ouch(SETTINGS.boltSteal, '🔩 Clonk! -' + SETTINGS.boltSteal, '#7fe0ff');
+        flash = 0.3;
+        beep(400, 0.15, 'square', 200, 0.1);
+      } else {                  // octopus ink
+        ouch(SETTINGS.inkSteal, '🖤 Inky! -' + SETTINGS.inkSteal, '#d7b8ff');
+        inkSplat = 1;
+        beep(150, 0.3, 'sine', 80, 0.15);
+      }
+      continue;
+    }
+    if (t.dizzy) { // bonked baddies spin and drift away, dizzy
+      t.spin += dt * 10;
+      t.x += t.dir * 300 * dt; t.y -= 40 * dt;
+    } else {
+      if (t.scared > 0) t.scared -= dt; // scared fish only use their escape speed (below)
+      else t.x += t.dir * t.speed * dt * (t.fleeing ? 3 : 1);
+      t.y += Math.sin(t.phase * 2) * 20 * dt;
+    }
+    if (Math.abs(t.x - (cam.x + W / 2)) > W * 1.5) t.done = true; // too far away
+    if (t.fleeing || t.dizzy) continue;
+
+    // Fish try to swim AWAY when you get close (a bit slower than you, so you can still catch them!)
+    // The Fish Magnet beats them: then they get pulled toward you instead.
+    if ((t.kind === 'fish' || t.kind === 'power') && !(t.kind === 'fish' && powers.magnet > 0)) {
+      const ax = t.x - player.x, ay = t.y - player.y, ad = Math.hypot(ax, ay) || 1;
+      if (ad < SETTINGS.fishScaredRange) {
+        const flee = (t.kind === 'power' ? SETTINGS.fishFleeSpeed * 0.7 : SETTINGS.fishFleeSpeed) * dt;
+        t.x += ax / ad * flee;
+        t.y += ay / ad * flee;
+        t.y = Math.max(H * 0.12, Math.min(H - S * 0.8, t.y)); // stay in the water
+        t.dir = ax > 0 ? 1 : -1;  // turn tail and swim away
+        t.scared = 0.4;
+      }
+    }
+    // Fish Magnet pulls normal fish toward you
+    if (t.kind === 'fish' && powers.magnet > 0) {
+      const mx = player.x - t.x, my = player.y - t.y, md = Math.hypot(mx, my);
+      if (md < SETTINGS.magnetRange) { t.x += mx / md * 500 * dt; t.y += my / md * 500 * dt; }
+    }
+    if (t.kind === 'fish' && near(t.x, t.y, t.size * 0.45 + S * 0.45)) {
+      t.done = true;
+      addFish(SETTINGS.fishValue, t.x, t.y);
+      sounds.catch();
+    }
+    if (t.kind === 'power' && near(t.x, t.y, t.size * 0.45 + S * 0.5)) {
+      t.done = true;
+      powers[t.power] = SETTINGS.powerTime;
+      popup(POWER_FISH[t.power].name, t.x, t.y, POWER_FISH[t.power].glow, 1.6);
+      sounds.power();
+    }
+
+    if (ride) continue; // nothing can get you while you ride the shark!
+    const hitEel = t.kind === 'eel' && eelTouches(t);
+    const hitShark = (t.kind === 'shark' || t.kind === 'octo') && near(t.x, t.y, t.size * 0.35 + S * 0.4);
+    const hitTurtle = t.kind === 'turtle' && near(t.x, t.y, t.size * 0.38 + S * 0.4);
+
+    // POWERED UP: eels and sharks get bonked instead of hurting you!
+    if ((hitEel || hitShark) && powered()) { bonk(t); continue; }
+    if (player.safe > 0 || powers.shield > 0) continue; // blinking or shielded = safe
+
+    if (hitEel) {
+      ouch(SETTINGS.eelZap, '⚡ ZAP! -' + SETTINGS.eelZap, '#ffe600');
+      sounds.zap();
+      flash = 0.3;
+    }
+    if (hitShark) {
+      ouch(SETTINGS.sharkSteal, (t.kind === 'octo' ? '🐙 Squish! -' : '😜 Hee hee! -') + SETTINGS.sharkSteal, '#ff7ab6');
+      t.fleeing = true; t.carry = true; // silly shark runs off with your fish
+      sounds.shark();
+    }
+    if (hitTurtle) {
+      ouch(SETTINGS.turtleSteal, '🐢 Sneaky! -' + SETTINGS.turtleSteal, '#9bff7a');
+      t.fleeing = true; t.carry = true;
+      sounds.turtle();
+    }
+  }
+  things = things.filter(t => !t.done);
+
+  // --- Floating words drift up and fade; bonk fish fly up to the score ---
+  for (const p of popups) { p.y -= 50 * dt; p.life -= dt; }
+  popups = popups.filter(p => p.life > 0);
+  for (const s of sparks) s.t += dt * 1.1;
+  sparks = sparks.filter(s => s.t < 1);
+}
+
+// A bonk: the baddie gets dizzy (not hurt!) and drops a pile of fish for you
+function bonk(t) {
+  combo++;
+  const mult = Math.min(SETTINGS.bonkMaxMult, 2 ** (combo - 1));
+  const gain = SETTINGS.bonkFish * mult;
+  t.dizzy = true; t.spin = 0;
+  t.dir = t.x > player.x ? 1 : -1; // float away from you
+  const words = ['BONK!', 'DOUBLE BONK!', 'TRIPLE BONK!', 'SUPER BONK!', 'MEGA BONK!', 'ULTRA BONK!', 'MAX BONK!'];
+  popup(`💥 ${words[Math.min(combo - 1, words.length - 1)]} +${fmt(gain)}`, t.x, t.y - S, '#ffd000', 1.8);
+  for (let i = 0; i < 14; i++) sparks.push({ sx: t.x - cam.x, sy: t.y, vx: rand(-300, 300), vy: rand(-300, 100), t: rand(-0.2, 0) });
+  sounds.bonk();
+  addFish(gain, null, null);
+  buddiesJoin(t);
+  countBonk(t);
+}
+
+// Counts bonks toward the next boss: sharks in level 1, octopuses in level 3, any guy in level 5
+function countBonk(t) {
+  if (boss) return;
+  const counts = (level === 1 && t.kind === 'shark') || (level === 3 && t.kind === 'octo') ||
+                 (level === 5 && ['shark', 'octo', 'eel'].includes(t.kind));
+  if (!counts) return;
+  sharksBonked++;
+  const need = { 1: SETTINGS.sharksForBoss, 3: SETTINGS.octosForBoss, 5: SETTINGS.guysForBoss }[level];
+  if (sharksBonked >= need) spawnBoss({ 1: 'shark', 3: 'whale', 5: 'deepwhale' }[level]);
+  updateHud();
+}
+
+/* ---------- BOSSES: the Boss Shark (level 1) and the Giant Octopus (level 2) ---------- */
+const BOSSES = {
+  shark:   { name: '👑 BOSS SHARK',    emoji: '🦈', size: 4.2, hp: SETTINGS.bossHealth, damage: SETTINGS.bossDamage,
+             steal: SETTINGS.bossSteal, speed: SETTINGS.bossSpeed, glow: '255,60,60',  laugh: '👑 Ha ha!' },
+  octopus: { name: '🐙 GIANT OCTOPUS', emoji: '🐙', size: 4.8, hp: SETTINGS.octoHealth, damage: SETTINGS.octoDamage,
+             steal: SETTINGS.octoSteal, speed: SETTINGS.octoSpeed, glow: '190,80,255', laugh: '🐙 Wiggle wiggle!', shoots: 'ink' },
+  whale:   { name: '🤖 GIANT WHALE BOT', emoji: '🐋', size: 5.6, hp: SETTINGS.whaleHealth, damage: SETTINGS.whaleDamage,
+             steal: SETTINGS.whaleSteal, speed: SETTINGS.whaleSpeed, glow: '80,220,255', laugh: '🤖 BEEP BOOP!', shoots: 'bolt' },
+  sharky:  { name: '🌊 GIANT WHALE SHARK', emoji: '🦈', size: 6.4, hp: SETTINGS.sharkyHealth, damage: SETTINGS.sharkyDamage,
+             steal: SETTINGS.sharkySteal, speed: SETTINGS.sharkySpeed, glow: '60,140,255', laugh: '🌊 GULP!', charges: true },
+  deepwhale: { name: '🐋 GIANT DEEP DEEP WHALE', emoji: '🐋', size: 8, hp: SETTINGS.deepHealth, damage: SETTINGS.deepDamage,
+             steal: SETTINGS.deepSteal, speed: SETTINGS.deepSpeed, glow: '90,120,255', laugh: '🐋 WHOOOOM!', shoots: 'bubble', charges: true },
+};
+const BOSS_COMING = {
+  shark: '👑 THE BOSS SHARK IS COMING! 👑',
+  octopus: '🐙 THE GIANT OCTOPUS IS COMING! 🐙',
+  whale: '🤖 THE GIANT WHALE BOT IS COMING! 🐋',
+  sharky: '🌊 THE GIANT WHALE SHARK IS COMING! 🦈',
+  deepwhale: '🐋 FINAL BOSS: THE GIANT DEEP DEEP WHALE! 🐋',
+};
+function spawnBoss(kind = 'shark') {
+  const cfg = BOSSES[kind];
+  boss = { kind, cfg, x: cam.x + W + S, y: H / 2, vx: 0, vy: 0, dir: -1, size: S * cfg.size,
+           hp: cfg.hp, stun: 0, phase: 0, beaten: false, spin: 0, inkT: 3, charge: 0, chargeT: 4 };
+  if (kind === 'shark') things = things.filter(t => t.kind !== 'shark'); // only ONE shark now: the boss!
+  if (kind === 'whale') things = things.filter(t => t.kind !== 'octo');
+  if (kind === 'deepwhale') things = things.filter(t => t.kind !== 'octo' && t.kind !== 'shark');
+  combo = 0; // every boss fight starts with a fresh bonk combo
+  popup(BOSS_COMING[kind], player.x, H * 0.35, '#ffd000', 3);
+  popup(`🎵 ${FUNK[kind].name} 🎵`, player.x, H * 0.45, '#ff9cf0', 3);
+  document.getElementById('bossName').textContent = cfg.name;
+  updateBossBar();
+  updateHud();
+  document.getElementById('bossBar').classList.remove('hidden');
+}
+function updateBoss(dt) {
+  const b = boss, cfg = b.cfg;
+  b.phase += dt;
+  if (b.beaten) { // beaten boss spins away, dizzy and happy to give up
+    b.spin += dt * 8; b.x += 250 * dt; b.y -= 60 * dt;
+    return;
+  }
+  b.stun = Math.max(0, b.stun - dt);
+  if (b.stun > 0) { // bounced back after a bonk
+    b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.94; b.vy *= 0.94; b.spin += dt * 6;
+  } else {
+    b.spin = 0;
+    const dx = player.x - b.x, dy = player.y - b.y, d = Math.hypot(dx, dy) || 1;
+    if (cfg.charges) { // the whale shark does a big CHARGE every few seconds
+      b.charge = Math.max(0, b.charge - dt);
+      b.chargeT -= dt;
+      if (b.chargeT <= 0) {
+        b.charge = 0.9; b.chargeT = rand(3.5, 5.5);
+        popup('🌊 CHARGE!', b.x, b.y - b.size * 0.5, '#7fe0ff', 1.2);
+        beep(120, 0.5, 'sawtooth', 60, 0.08);
+      }
+    }
+    const spd = cfg.speed * (b.charge > 0 ? 4 : 1);
+    b.x += dx / d * spd * dt;
+    b.y += dy / d * spd * dt * 0.7;
+    if (Math.abs(dx) > 20) b.dir = dx > 0 ? 1 : -1;
+    // The octopus squirts ink blobs and the whale bot fires bolts at you
+    if (cfg.shoots) {
+      b.inkT -= dt;
+      if (b.inkT <= 0) {
+        b.inkT = rand(1.8, 3);
+        const n = 3; // a little spread of three blobs
+        for (let i = 0; i < n; i++) {
+          const ang = Math.atan2(dy, dx) + (i - 1) * 0.35;
+          const big = cfg.shoots === 'bubble';
+          things.push({ kind: 'ink', style: cfg.shoots, x: b.x, y: b.y, vx: Math.cos(ang) * (big ? 190 : 260), vy: Math.sin(ang) * (big ? 190 : 260),
+                        size: S * (big ? 1.5 : 0.9), life: big ? 5 : 4, phase: 0, dir: 1 });
+        }
+        if (cfg.shoots === 'bubble') beep(200, 0.4, 'sine', 500, 0.12); // bloop
+        else if (cfg.shoots === 'bolt') beep(1200, 0.2, 'square', 400, 0.06); // pew
+        else beep(300, 0.2, 'sine', 120, 0.1); // splorp
+      }
+    }
+  }
+  b.y = Math.max(S * 2.5, Math.min(H - S * 1.5, b.y));
+  if (b.stun > 0 || !near(b.x, b.y, b.size * 0.33 + S * 0.4)) return;
+
+  if (powered()) { // BONK the boss!
+    combo++;
+    const mult = Math.min(SETTINGS.bonkMaxMult, 2 ** (combo - 1));
+    const dmg = cfg.damage * mult;
+    b.hp = Math.max(0, b.hp - dmg);
+    b.stun = 1.2;
+    const away = b.x > player.x ? 1 : -1;
+    b.vx = away * 700; b.vy = rand(-200, 200);
+    popup(`💥 BOSS BONK! -${fmt(dmg)}`, b.x, b.y - b.size * 0.5, '#ffd000', 1.8);
+    for (let i = 0; i < 20; i++) sparks.push({ sx: b.x - cam.x, sy: b.y, vx: rand(-350, 350), vy: rand(-350, 150), t: rand(-0.3, 0) });
+    sounds.bonk(); beep(90, 0.3, 'square', 50, 0.15);
+    addFish(SETTINGS.bonkFish * mult, null, null);
+    updateBossBar();
+    if (b.hp <= 0) { beatBoss(); return; }
+    buddiesJoin(b);
+    // The boss still has health, so it bumps you back and you lose some fish
+    setTimeout(() => {
+      if (state !== 'play' || boss !== b || b.beaten) return;
+      score = Math.max(0, score - cfg.steal);
+      popup(`💢 ${cfg.laugh} Bump back! -${fmt(cfg.steal)}`, player.x, player.y + S, '#ff7ab6', 1.6);
+      beep(140, 0.2, 'triangle', 90, 0.15);
+      bumpHud();
+    }, 350);
+  } else if (player.safe <= 0) {
+    ouch(cfg.steal, cfg.laugh + ' -' + cfg.steal, '#ff7ab6');
+    sounds.shark();
+    b.stun = 0.8; b.vx = (b.x > player.x ? 1 : -1) * 300; b.vy = 0; // swims off for a moment
+  }
+}
+function updateBossBar() {
+  document.getElementById('bossHpText').textContent = fmt(boss.hp);
+  document.getElementById('bossHpFill').style.width = (boss.hp / boss.cfg.hp * 100) + '%';
+}
+function beatBoss() {
+  boss.beaten = true;
+  things = things.filter(t => t.kind !== 'ink');
+  if (boss.kind === 'deepwhale') { // the FINAL boss!
+    popup('🐋 WHOOOM... I give up! You win! 😵', boss.x, boss.y - boss.size * 0.6, '#fff', 3);
+    setTimeout(winGame, 2200);
+  } else {
+    const giveUp = boss.kind === 'whale' ? '🤖 BEEP... You win! Wanna ride?' : '😵 You win! Wanna ride? ' + boss.cfg.emoji;
+    popup(giveUp, boss.x, boss.y - boss.size * 0.6, '#fff', 3);
+    setTimeout(() => startRide(level + 1), 1800);
+  }
+}
+
+/* ---------- Riding a beaten boss (now your friend!) to the next level ---------- */
+function startRide(next) {
+  if (state !== 'play') return;
+  ride = { t: SETTINGS.rideTime, next };
+  boss.beaten = false; boss.friendly = true; boss.spin = 0; boss.stun = 0;
+  document.getElementById('bossBar').classList.add('hidden');
+  things = things.filter(t => t.kind === 'fish' || t.kind === 'power'); // baddies swim away
+  const isPet = bd => bd.kind === 'cat' || bd.kind === 'penguin';
+  for (const bd of buddies.filter(bd => !isPet(bd))) { // old buddies say goodbye and swim off (your pets stay!)
+    popup(bd.emoji + ' Bye bye, friend! 👋', bd.x, bd.y - S, '#fff', 3);
+    things.push({ kind: 'bye', emoji: bd.emoji, x: bd.x, y: bd.y, dir: 1, speed: 200, size: S * 1.7, phase: 0, fleeing: true });
+  }
+  buddies = buddies.filter(isPet);
+  popup(`${boss.cfg.emoji} WHEEE! Riding to LEVEL ${next}! 🏄`, player.x, H * 0.3, '#ffd000', 3);
+  [523, 659, 784, 659, 784, 1047].forEach((f, i) => beep(f, 0.15, 'triangle', null, 0.15, i * 0.12));
+  updateHud();
+}
+function updateRide(dt) {
+  ride.t -= dt;
+  // Your friend carries you: it sits right under the swimmer
+  boss.x = player.x - player.face * S * 0.2;
+  boss.y = player.y + S * 0.95;
+  boss.dir = player.face;
+  boss.phase += dt;
+  if (ride.t <= 0) startLevel(ride.next);
+}
+function makeBuddy(kind, emoji, x, y) {
+  return { kind, emoji, x, y, mode: 'follow', rest: 0, target: null, dashT: 0 };
+}
+function startLevel(n) {
+  // The friend you rode stays with you as your BUDDY
+  buddies.push(makeBuddy(boss.kind, boss.cfg.emoji, boss.x, boss.y));
+  popup(boss.cfg.emoji + ' I\'ll help you! 💪', player.x, H * 0.45, '#fff', 2.5);
+  ride = null;
+  boss = null;
+  level = n;
+  sharksBonked = 0;
+  timers.octo = SETTINGS.octoDelay;
+  timers.power = 0.5; // a power fish right away to get ready
+  const titles = { 2: '🌊 LEVEL 2: THE DEEP DARK OCEAN! 🌊', 3: '🤖 LEVEL 3: THE ROBOT REEF! 🤖', 4: '🌅 LEVEL 4: THE SUNSET SEA! 🌅', 5: '🌑 LEVEL 5: THE DEEPEST DEEP! 🌑' };
+  popup(titles[n], player.x, H * 0.3, '#7fe0ff', 3);
+  sounds.power();
+  updateHud();
+}
+
+/* ---------- BUDDIES swim behind you. When YOU bonk something, they zoom in and bonk too! ---------- */
+function buddiesJoin(target) {
+  minionRush = SETTINGS.minionRush; // baby minions go on a bonking spree!
+  const team = buddies.concat(minions);
+  for (const bd of team) {
+    if (bd.mode !== 'follow' || bd.rest > 0) continue;
+    let t = target;
+    if (t !== boss) { // the one you bonked is already dizzy, so go get a different baddie
+      t = null;
+      let best = W * 0.8;
+      for (const o of things) {
+        if (!['eel', 'shark', 'octo'].includes(o.kind) || o.dizzy || o.fleeing || team.some(x => x.target === o)) continue;
+        const d = Math.hypot(o.x - bd.x, o.y - bd.y);
+        if (d < best) { best = d; t = o; }
+      }
+    }
+    if (t) { bd.mode = 'dash'; bd.target = t; bd.dashT = 1.6; }
+  }
+}
+function updateBuddy(bd, i, dt) {
+  bd.rest = Math.max(0, bd.rest - dt);
+  if (bd.mode === 'follow') {
+    let fx = player.x - player.face * S * (1.8 + i * 1.4), fy = player.y - S * 0.6 + i * S * 1.2;
+    if (bd.kind === 'minion') { // two rows of babies trailing behind you
+      fx = player.x - player.face * S * (1.0 + (i % 5) * 0.7);
+      fy = player.y + S * (0.9 + Math.floor(i / 5) * 0.7);
+    }
+    bd.x += (fx - bd.x) * Math.min(1, dt * 4);
+    bd.y += (fy - bd.y) * Math.min(1, dt * 4);
+    // During a spree, a resting baby minion goes after the next baddie anywhere on the screen
+    if (bd.kind === 'minion' && minionRush > 0 && bd.rest <= 0) {
+      const team = buddies.concat(minions);
+      let best = Infinity, pick = null;
+      for (const o of things) {
+        if (!['eel', 'shark', 'octo'].includes(o.kind) || o.dizzy || o.fleeing || team.some(x => x.target === o)) continue;
+        if (Math.abs(o.x - (cam.x + W / 2)) > W / 2 + S) continue; // only ones you can see
+        const d = Math.hypot(o.x - bd.x, o.y - bd.y);
+        if (d < best) { best = d; pick = o; }
+      }
+      if (pick) { bd.mode = 'dash'; bd.target = pick; bd.dashT = 2; }
+    }
+    return;
+  }
+  const t = bd.target; // dash at the target
+  bd.dashT -= dt;
+  const dx = t.x - bd.x, dy = t.y - bd.y, d = Math.hypot(dx, dy) || 1;
+  bd.x += dx / d * 900 * dt; bd.y += dy / d * 900 * dt;
+  const reach = t === boss ? boss.size * 0.35 : S * 0.7;
+  if (d < reach) {
+    if (t === boss) { if (!boss.beaten) buddyHitsBoss(bd); }
+    else if (!t.dizzy && !t.done) helperBonk(bd, t);
+    bd.mode = 'follow'; bd.target = null; bd.rest = bd.kind === 'minion' ? SETTINGS.minionRest : SETTINGS.buddyRest;
+  } else if (bd.dashT <= 0 || t.done || t.dizzy || (t === boss && boss.beaten)) {
+    bd.mode = 'follow'; bd.target = null;
+  }
+}
+function buddyHitsBoss(bd) {
+  const b = boss, dmg = b.cfg.damage;
+  b.hp = Math.max(0, b.hp - dmg);
+  if (bd.kind === 'minion') popup('💥', b.x + rand(-S, S), b.y + rand(-S, S), '#fff', 0.6);
+  else popup(`${bd.emoji} Buddy bonk! -${fmt(dmg)}`, b.x + rand(-S, S), b.y - b.size * 0.3, '#7fffb0', 1.6);
+  beep(220, 0.15, 'square', 110, 0.1);
+  updateBossBar();
+  if (b.hp <= 0) beatBoss();
+}
+function helperBonk(bd, t) { // buddy bonks a small baddie: it gets dizzy and you get the fish
+  t.dizzy = true; t.spin = 0;
+  t.dir = t.x > player.x ? 1 : -1;
+  popup(bd.kind === 'minion' ? `👶 +${fmt(SETTINGS.bonkFish)}` : `${bd.emoji} Buddy bonk! +${fmt(SETTINGS.bonkFish)}`, t.x, t.y - S, '#7fffb0', 1.4);
+  beep(220, 0.15, 'square', 110, 0.1);
+  addFish(SETTINGS.bonkFish, null, null);
+  countBonk(t);
+}
+function drawMinion(bd, time) {
+  const r = S * 0.33, x = bd.x, y = bd.y + Math.sin(time * 5 + bd.bob) * 4;
+  ctx.strokeStyle = `hsl(${bd.hue},70%,45%)`; ctx.lineWidth = 3; // antenna
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + Math.sin(time * 6 + bd.bob) * 4, y - r * 1.7); ctx.stroke();
+  ctx.fillStyle = '#ffd000'; ctx.beginPath(); ctx.arc(x + Math.sin(time * 6 + bd.bob) * 4, y - r * 1.8, r * 0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `hsl(${bd.hue},85%,68%)`; // round body
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `hsl(${bd.hue},85%,55%)`; // little flippers
+  ctx.beginPath(); ctx.ellipse(x - r, y + r * 0.3, r * 0.35, r * 0.18, Math.sin(time * 8) * 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + r, y + r * 0.3, r * 0.35, r * 0.18, -Math.sin(time * 8) * 0.5, 0, Math.PI * 2); ctx.fill();
+  const look = bd.mode === 'dash' ? (bd.target.x > bd.x ? 1 : -1) : player.face;
+  for (const ex of [-0.35, 0.35]) { // big eyes
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + ex * r, y - r * 0.15, r * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x + ex * r + look * r * 0.1, y - r * 0.12, r * 0.15, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 2; // smile
+  ctx.beginPath(); ctx.arc(x, y + r * 0.2, r * 0.3, 0.2, Math.PI - 0.2); ctx.stroke();
+  if (bd.mode === 'dash') emoji('💨', x - look * r * 2, y, S * 0.4, look > 0);
+}
+function drawBuddy(bd, time) {
+  if (bd.kind === 'minion') return drawMinion(bd, time);
+  const faceRight = bd.mode === 'dash' ? bd.target.x > bd.x : player.face > 0;
+  const size = bd.kind === 'cat' || bd.kind === 'penguin' ? S * 1.3 : S * 1.7;
+  const flip = ['shark', 'sharky', 'whale', 'cat', 'penguin'].includes(bd.kind) && faceRight;
+  if (bd.kind === 'sharky') ctx.filter = 'sepia(1) hue-rotate(170deg) saturate(3) brightness(0.85)';
+  emoji(bd.emoji, bd.x, bd.y + Math.sin(time * 3 + bd.x * 0.01) * 5, size, flip, Math.sin(time * 4) * 0.1);
+  ctx.filter = 'none';
+  if (bd.kind === 'whale') emoji('🤖', bd.x + (faceRight ? 1 : -1) * size * 0.2, bd.y, size * 0.3, false);
+  if (bd.kind === 'cat' || bd.kind === 'penguin') { // little swim bubbles
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) {
+      const by = bd.y - size * 0.5 - ((time * 40 + k * 15) % 45);
+      ctx.beginPath(); ctx.arc(bd.x + Math.sin(time * 3 + k) * 6, by, 3 + k, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  if (bd.mode === 'dash') emoji('💨', bd.x - (faceRight ? 1 : -1) * S, bd.y, S * 0.7, faceRight);
+  else if (Math.sin(time * 2 + bd.x * 0.01) > 0.6) emoji('💖', bd.x, bd.y - S, S * 0.45, false);
+}
+
+function drawBoss(time) {
+  const b = boss;
+  const tilt = b.spin ? Math.sin(b.spin) * 0.5 : Math.sin(b.phase * 3) * 0.06;
+  if (!b.friendly) { // glow so you know it's a boss (red shark, purple octopus)
+    const rg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.size * 0.7);
+    rg.addColorStop(0, `rgba(${b.cfg.glow},0.35)`); rg.addColorStop(1, `rgba(${b.cfg.glow},0)`);
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(b.x, b.y, b.size * 0.7, 0, Math.PI * 2); ctx.fill();
+  }
+  const size = b.friendly ? S * 2.6 : b.size; // friendly shark shrinks to a ride-able size
+  if (b.kind === 'sharky') ctx.filter = 'sepia(1) hue-rotate(170deg) saturate(3) brightness(0.85)'; // make it blue
+  if (b.kind === 'deepwhale') ctx.filter = 'brightness(0.55) saturate(1.6) hue-rotate(20deg)';            // deep, dark whale
+  emoji(b.cfg.emoji, b.x, b.y, size, b.kind !== 'octopus' && b.dir > 0, tilt);
+  ctx.filter = 'none';
+  if (b.kind === 'whale') { // robot bits: an antenna with a blinking light, and spinning gears
+    ctx.strokeStyle = '#9aa7b4'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y - size * 0.3); ctx.lineTo(b.x, b.y - size * 0.62); ctx.stroke();
+    ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff3030' : '#ffd000';
+    ctx.beginPath(); ctx.arc(b.x, b.y - size * 0.64, S * 0.22, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const a = time * 1.5 + i * 2.1;
+      emoji('⚙️', b.x + Math.cos(a) * size * 0.55, b.y + Math.sin(a) * size * 0.4, S * 0.7, false, time * 3);
+    }
+    emoji('🤖', b.x + b.dir * size * 0.18, b.y - size * 0.05, size * 0.22, false);
+  }
+  if (b.kind === 'deepwhale' && !b.friendly) { // glowing eye + little glowing dots, like deep-sea lights
+    const ex = b.x + b.dir * size * 0.3, ey = b.y - size * 0.02;
+    const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, S * 0.6);
+    eg.addColorStop(0, 'rgba(255,255,160,1)'); eg.addColorStop(1, 'rgba(255,255,160,0)');
+    ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex, ey, S * 0.6, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `rgba(120,255,255,${0.4 + Math.sin(time * 3 + i) * 0.3})`;
+      ctx.beginPath(); ctx.arc(b.x + (hash(i + 3) - 0.5) * size * 0.6, b.y + (hash(i + 30) - 0.2) * size * 0.25, S * 0.08, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (b.kind === 'sharky') { // white polka-dot spots, like a real whale shark
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 14; i++) {
+      const sx = (hash(i + 1) - 0.5) * size * 0.45, sy = (hash(i + 20) - 0.5) * size * 0.3;
+      ctx.beginPath(); ctx.arc(b.x + sx, b.y + sy, S * 0.09, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (!b.friendly && (b.kind === 'shark' || b.kind === 'octopus')) emoji('👑', b.x + (b.kind === 'shark' ? b.dir * size * 0.05 : 0), b.y - size * 0.42 + Math.sin(b.phase * 4) * 4, size * 0.35, false, b.kind === 'shark' ? -b.dir * 0.2 : 0);
+  if (b.friendly && Math.sin(time * 5) > 0.3) emoji('💖', b.x - b.dir * size * 0.4, b.y - size * 0.3, S * 0.5, false);
+  if (b.stun > 0 || b.beaten) emoji('💫', b.x, b.y - b.size * 0.62, S * 0.9, false);
+}
+
+function count(kind) { return things.filter(t => t.kind === kind && !t.fleeing && !t.dizzy).length; }
+function near(x, y, r) { return Math.hypot(player.x - x, player.y - y) < r; }
+function fmt(n) { return n.toLocaleString('en-US'); }
+
+// The eel is a wiggly line, so check a few points along its body
+function eelPoints(t) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) {
+    const along = i / 10;
+    const x = t.x - t.dir * along * t.size;
+    const y = t.y + Math.sin(t.phase * 6 - along * 7) * S * 0.25;
+    pts.push([x, y]);
+  }
+  return pts;
+}
+function eelTouches(t) { return eelPoints(t).some(([x, y]) => near(x, y, S * 0.5)); }
+
+function addFish(n, x, y) {
+  score += n;
+  if (x !== null) popup('+' + n + ' 🐟', x, y, '#fff');
+  bumpHud();
+  if (score >= SETTINGS.winFish && !millionCheered) { // a big cheer, but the boss is the real win
+    millionCheered = true;
+    popup('🎉 A MILLION FISH! 🎉', player.x, H * 0.3, '#ffd000', 2.5);
+  }
+}
+// Lose some fish, but never go below zero (no game over!)
+function ouch(n, text, color) {
+  score = Math.max(0, score - n);
+  player.safe = SETTINGS.safeTime;
+  popup(text, player.x, player.y - S, color);
+  if (score === 0) popup('Keep swimming! You can do it! 💪', player.x, H / 2, '#fff', 2.5);
+  bumpHud();
+}
+function popup(text, x, y, color, life = 1.2) { popups.push({ text, x, y, color, life, max: life }); }
+
+function updateHud() {
+  document.getElementById('score').textContent = fmt(score);
+  document.getElementById('sharkCount').textContent =
+    ride ? '🏄 RIDING!' : boss ? `${boss.cfg.emoji} BOSS!` : level === 2 ? '🌊 LEVEL 2' : level === 4 ? '🌅 LEVEL 4'
+    : level === 5 ? `💥 ${sharksBonked} / ${SETTINGS.guysForBoss}`
+    : level === 3 ? `🐙 ${sharksBonked} / ${SETTINGS.octosForBoss}` : `🦈 ${sharksBonked} / ${SETTINGS.sharksForBoss}`;
+  // Progress bar uses a "counting" scale so you can see it grow even at small numbers
+  const pct = Math.log10(Math.max(1, score)) / Math.log10(SETTINGS.winFish) * 100;
+  document.getElementById('barFill').style.width = Math.min(100, pct) + '%';
+}
+function bumpHud() {
+  updateHud();
+  const b = document.getElementById('bucket');
+  b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+}
+const powerEls = { shield: 'pShield', speed: 'pSpeed', magnet: 'pMagnet' };
+const powerLabels = { shield: '🛡️ Shield', speed: '💨 Speed', magnet: '🧲 Magnet' };
+function updatePowerHud() {
+  for (const p in powerEls) {
+    const el = document.getElementById(powerEls[p]);
+    el.classList.toggle('hidden', !(powers && powers[p] > 0));
+    if (powers && powers[p] > 0) {
+      const label = powerLabels[p] + ' ' + Math.ceil(powers[p]);
+      if (el.textContent !== label) el.textContent = label;
+    }
+  }
+}
+
+/* ---------- Drawing ---------- */
+let flash = 0, inkSplat = 0;
+// A repeatable "random" number for each spot in the ocean, so decorations stay put
+function hash(n) { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }
+
+function draw(time) {
+  const cx = cam ? cam.x : 0;
+  // Ocean: light at the top, deep blue at the bottom
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  if (level === 5)      { g.addColorStop(0, '#0b1240'); g.addColorStop(1, '#000004'); } // the deepest deep
+  else if (level === 4) { g.addColorStop(0, '#ff9a6b'); g.addColorStop(0.35, '#7a3fa0'); g.addColorStop(1, '#14082a'); } // sunset sea
+  else if (level === 3) { g.addColorStop(0, '#0f6b6b'); g.addColorStop(1, '#021414'); } // robot reef
+  else if (level === 2) { g.addColorStop(0, '#1a3a8a'); g.addColorStop(1, '#070726'); } // deep dark ocean
+  else            { g.addColorStop(0, '#29b6f6'); g.addColorStop(1, '#01295c'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // Sunbeams (far away, move slowly)
+  ctx.fillStyle = level === 3 ? 'rgba(120,255,230,0.05)' : level === 2 ? 'rgba(160,120,255,0.05)' : 'rgba(255,255,255,0.06)';
+  const beamGap = 260, bx0 = Math.floor(cx * 0.2 / beamGap) - 1;
+  for (let i = bx0; i < bx0 + W / beamGap + 3; i++) {
+    const x = i * beamGap - cx * 0.2 + Math.sin(time * 0.3 + i) * 30;
+    ctx.beginPath(); ctx.moveTo(x - 30, 0); ctx.lineTo(x + 30, 0); ctx.lineTo(x + 140, H); ctx.lineTo(x - 20, H); ctx.fill();
+  }
+  // Far-away rocks (move at half speed)
+  ctx.fillStyle = '#0b3f6e';
+  const rockGap = 340, r0 = Math.floor(cx * 0.5 / rockGap) - 1;
+  for (let i = r0; i < r0 + W / rockGap + 3; i++) {
+    const x = i * rockGap - cx * 0.5, h = 60 + hash(i) * 120;
+    ctx.beginPath(); ctx.ellipse(x, H - 20, 90 + hash(i + 9) * 80, h, 0, Math.PI, 0); ctx.fill();
+  }
+  // Sandy floor
+  ctx.fillStyle = '#e6c27a';
+  ctx.fillRect(0, H - 28, W, 28);
+  ctx.beginPath(); ctx.ellipse(W / 2, H - 28, W * 0.8, 14, 0, Math.PI, 0); ctx.fill();
+  // Seaweed, coral and shells (move with the swimmer)
+  const weedGap = 150, w0 = Math.floor(cx / weedGap) - 1;
+  ctx.lineCap = 'round';
+  for (let i = w0; i < w0 + W / weedGap + 3; i++) {
+    const bx = i * weedGap - cx + hash(i) * 60;
+    const kind = hash(i + 3);
+    if (kind < 0.6) {
+      ctx.strokeStyle = kind < 0.3 ? '#2e9e4f' : '#46c06a'; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(bx, H);
+      const tall = 4 + Math.floor(hash(i + 5) * 4);
+      for (let k = 1; k <= tall; k++) ctx.lineTo(bx + Math.sin(time * 1.5 + i + k * 0.7) * 12, H - k * S * 0.35);
+      ctx.stroke();
+    } else {
+      emoji(kind < 0.8 ? '🪸' : '🐚', bx, H - S * (kind < 0.8 ? 0.55 : 0.3), S * (kind < 0.8 ? 1.1 : 0.6), false);
+    }
+  }
+  // Bubbles (drift with a little parallax)
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+  for (const b of bubbles) {
+    if (state === 'play') { b.y -= b.v / 60; if (b.y < -10) { b.y = H + 10; } }
+    const x = ((b.x - cx * 0.7) % W + W) % W;
+    ctx.beginPath(); ctx.arc(x, b.y % (H + 20), b.r, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  if (state !== 'start') {
+    ctx.save(); ctx.translate(-cx, 0); // ---- world layer ----
+    for (const t of things) t.kind === 'eel' ? drawEel(t) : drawThing(t, time);
+    if (boss) drawBoss(time);
+    buddies.forEach(bd => drawBuddy(bd, time));
+    minions.forEach(bd => drawBuddy(bd, time));
+    drawPlayer(time);
+    // Popups
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const p of popups) {
+      ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+      ctx.font = `bold ${Math.round(S * 0.5)}px 'Comic Sans MS', cursive`;
+      ctx.lineWidth = 6; ctx.strokeStyle = '#023'; ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();                     // ---- back to screen layer ----
+    // Bonk fish burst out, then fly up into the score bucket
+    for (const s of sparks) if (s.t > 0) {
+      const burstX = s.sx + s.vx * s.t * 0.6, burstY = s.sy + s.vy * s.t * 0.6;
+      const k = s.t * s.t;
+      emoji('🐟', burstX + (60 - burstX) * k, burstY + (30 - burstY) * k, S * 0.5, false);
+    }
+  }
+  // Ink splat on the screen when an ink blob gets you
+  if (inkSplat > 0) {
+    ctx.fillStyle = `rgba(20,0,40,${inkSplat * 0.5})`;
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(W * hash(i + 1), H * hash(i + 7), S * 2.2, 0, Math.PI * 2); ctx.fill(); }
+    inkSplat = Math.max(0, inkSplat - 0.015);
+  }
+  // Yellow zap flash
+  if (flash > 0) { ctx.fillStyle = `rgba(255,240,80,${flash})`; ctx.fillRect(0, 0, W, H); flash -= 0.02; }
+  drawConfetti();
+  if (state === 'play') updatePowerHud();
+}
+
+// Draw an emoji creature, flipped to face where it swims (emoji face left by default)
+function emoji(ch, x, y, size, faceRight, tilt = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  if (faceRight) ctx.scale(-1, 1);
+  ctx.font = `${Math.round(size)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(ch, 0, 0);
+  ctx.restore();
+}
+function drawThing(t, time) {
+  if (t.kind === 'ink' && t.style === 'bubble') { // a big shiny whale bubble
+    const r = t.size * 0.5 * (1 + Math.sin(time * 6) * 0.05);
+    ctx.globalAlpha = Math.min(1, t.life);
+    ctx.fillStyle = 'rgba(180,230,255,0.25)'; ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.ellipse(t.x - r * 0.35, t.y - r * 0.4, r * 0.22, r * 0.12, -0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (t.kind === 'ink' && t.style === 'bolt') { // a spinning robot bolt
+    emoji('🔩', t.x, t.y, S * 0.8, false, time * 10);
+    return;
+  }
+  if (t.kind === 'ink') { // a dark, wobbly ink blob
+    ctx.globalAlpha = Math.min(1, t.life);
+    ctx.fillStyle = '#2a0a3a';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(t.x + Math.cos(i * 1.6 + time * 3) * t.size * 0.18, t.y + Math.sin(i * 1.6 + time * 3) * t.size * 0.18, t.size * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  // Power fish glow and sparkle so you can spot them
+  if (t.kind === 'power') {
+    const glow = POWER_FISH[t.power].glow;
+    const r = t.size * (0.75 + Math.sin(time * 6) * 0.08);
+    const rg = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, r);
+    rg.addColorStop(0, glow); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, Math.PI * 2); ctx.fill();
+    emoji('✨', t.x + Math.cos(time * 3) * t.size * 0.6, t.y + Math.sin(time * 3) * t.size * 0.6, S * 0.45, false);
+  }
+  const tilt = t.dizzy ? t.spin : Math.sin(t.phase * (t.scared > 0 ? 14 : 4)) * (t.scared > 0 ? 0.2 : 0.08); // scared fish wiggle fast!
+  emoji(t.emoji, t.x, t.y, t.size, t.dir > 0, tilt);
+  if (t.dizzy) emoji('💫', t.x, t.y - t.size * 0.6, S * 0.6, false);
+  if (t.scared > 0) emoji('💦', t.x - t.dir * t.size * 0.4, t.y - t.size * 0.45, S * 0.35, false);
+  if (t.carry) emoji('🐟', t.x + t.dir * t.size * 0.45, t.y + t.size * 0.15, S * 0.6, t.dir > 0); // stolen fish!
+}
+function drawEel(t) {
+  ctx.save();
+  if (t.dizzy) { // bonked eel spins away
+    ctx.translate(t.x, t.y); ctx.rotate(t.spin); ctx.translate(-t.x, -t.y);
+  }
+  const pts = eelPoints(t);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255,255,120,0.35)'; ctx.lineWidth = S * 0.7; path(pts); ctx.stroke(); // glow
+  ctx.strokeStyle = '#3d8b3d'; ctx.lineWidth = S * 0.42; path(pts); ctx.stroke();               // body
+  ctx.strokeStyle = '#7fd36b'; ctx.lineWidth = S * 0.18; path(pts); ctx.stroke();               // stripe
+  const [hx, hy] = pts[0]; // head with a little eye
+  ctx.fillStyle = '#3d8b3d'; ctx.beginPath(); ctx.arc(hx, hy, S * 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx + t.dir * S * 0.1, hy - S * 0.08, S * 0.09, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(hx + t.dir * S * 0.12, hy - S * 0.08, S * 0.045, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (t.dizzy) { emoji('💫', t.x, t.y - S * 0.8, S * 0.6, false); return; }
+  if (Math.sin(t.phase * 10) > 0) { // sparkles so you know it's zappy
+    const [sx, sy] = pts[3 + Math.floor(Math.random() * 6)];
+    emoji('⚡', sx, sy - S * 0.4, S * 0.5, false);
+  }
+}
+function path(pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const p of pts) ctx.lineTo(p[0], p[1]); }
+
+// YOU: the penguin swims (leaning forward like a real swimming penguin)
+// and the cat rides on its back. Together they're the hero!
+function drawHero(x, y, wiggle) {
+  const f = player.face;
+  emoji('🐧', x, y, S * 1.15, f > 0, f * 0.35 + wiggle);                          // penguin, leaning forward to swim
+  emoji('🐱', x - f * S * 0.45, y - S * 0.55, S * 0.8, f > 0, -f * 0.2 + wiggle);  // cat riding on its back
+}
+function drawPlayer(time) {
+  // Speed trail
+  if (powers.speed > 0) {
+    for (let i = 1; i <= 4; i++) {
+      ctx.globalAlpha = 0.25 / i;
+      drawHero(player.x - player.face * i * S * 0.4, player.y, 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Magnet: a gold ring that pulses around you
+  if (powers.magnet > 0) {
+    ctx.strokeStyle = `rgba(255,208,0,${0.4 + Math.sin(time * 8) * 0.2})`; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(player.x, player.y, S * (1.1 + (time * 2 % 1) * 0.6), 0, Math.PI * 2); ctx.stroke();
+  }
+  const blink = player.safe > 0 && Math.floor(time * 10) % 2;
+  if (!blink) drawHero(player.x, player.y, Math.sin(player.wiggle) * 0.1);
+  // Shield: a big shiny bubble
+  if (powers.shield > 0) {
+    const flicker = powers.shield < 2 && Math.floor(time * 8) % 2; // flickers when almost over
+    if (!flicker) {
+      ctx.fillStyle = 'rgba(120,200,255,0.25)'; ctx.strokeStyle = 'rgba(200,240,255,0.9)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(player.x, player.y, S * 0.95, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath(); ctx.ellipse(player.x - S * 0.4, player.y - S * 0.45, S * 0.18, S * 0.1, -0.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+/* ---------- Confetti ---------- */
+const COLORS = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff7ab6'];
+function startConfetti() {
+  for (let i = 0; i < 250; i++) confetti.push({
+    x: Math.random() * W, y: -Math.random() * H, vx: rand(-40, 40), vy: rand(80, 200),
+    r: rand(6, 12), spin: rand(0, 6), c: COLORS[i % COLORS.length],
+  });
+}
+function updateConfetti(dt) {
+  if (!confetti) return;
+  for (const c of confetti) {
+    c.x += c.vx * dt; c.y += c.vy * dt; c.spin += dt * 5;
+    if (c.y > H + 20 && state === 'win') { c.y = -20; c.x = Math.random() * W; } // keep raining!
+  }
+}
+function drawConfetti() {
+  if (!confetti) return;
+  for (const c of confetti) {
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.spin);
+    ctx.fillStyle = c.c; ctx.fillRect(-c.r / 2, -c.r / 4, c.r, c.r / 2);
+    ctx.restore();
+  }
+}
+
+/* ---------- Winning: cat + penguin eat the fish, dance, and confetti rains ---------- */
+let munchTimer = null;
+function winGame() {
+  state = 'win'; // (the Happy Dance Party song starts by itself)
+  startConfetti();
+  for (const p in powerEls) document.getElementById(powerEls[p]).classList.add('hidden');
+  document.getElementById('bossBar').classList.add('hidden');
+  // A new baby minion joins your team! (saved in the browser)
+  const msg = document.getElementById('minionMsg');
+  if (babyCount < SETTINGS.maxMinions) {
+    babyCount++;
+    try { localStorage.setItem('fishKittyMinions', babyCount); } catch (e) {}
+    msg.textContent = `👶 A BABY MINION joined your team! You have ${babyCount} baby minion${babyCount > 1 ? 's' : ''}! ` +
+      (babyCount < SETTINGS.maxMinions ? 'Play again to get more!' : '🏆 That\'s ALL 10!');
+  } else {
+    msg.textContent = '🏆 You have ALL 10 baby minions! You\'re a super champion!';
+  }
+  document.getElementById('winScreen').classList.remove('hidden');
+  const pets = document.getElementById('pets');
+  let n = 0;
+  munchTimer = setInterval(() => { // fish keep flying into their mouths
+    const f = document.createElement('span');
+    f.className = 'munch';
+    const toCat = n++ % 2 === 0;
+    f.textContent = ['🐟', '🐠', '🐡'][n % 3];
+    f.style.left = toCat ? '1.4em' : '7.8em';
+    f.style.bottom = '1.2em';
+    f.style.setProperty('--sx', (Math.random() * 2 - 1) + 'em');
+    pets.appendChild(f);
+    beep(toCat ? 700 : 880, 0.06, 'square', null, 0.06); // nom!
+    setTimeout(() => f.remove(), 1000);
+  }, 300);
+}
+
+/* ---------- Buttons ---------- */
+function start() {
+  if (!audio) {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    musicGain = audio.createGain();
+    musicGain.gain.value = muted ? 0 : SETTINGS.musicVolume;
+    musicGain.connect(audio.destination);
+  }
+  audio.resume();
+  clearInterval(munchTimer);
+  document.querySelectorAll('.munch').forEach(m => m.remove());
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('winScreen').classList.add('hidden');
+  resetGame();
+  state = 'play';
+  if (minions.length) popup(`👶 ${minions.length} baby minion${minions.length > 1 ? 's are' : ' is'} helping you!`, player.x, H * 0.3, '#ffd000', 3);
+}
+// Show how many baby minions you have on the start screen
+if (babyCount > 0) {
+  const el = document.getElementById('minionStart');
+  el.textContent = `👶 You have ${babyCount} baby minion${babyCount > 1 ? 's' : ''} on your team!`;
+  el.classList.remove('hidden');
+}
+document.getElementById('playBtn').onclick = start;
+document.getElementById('againBtn').onclick = start;
+
+resetGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
