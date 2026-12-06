@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Elliot's Block World</title>
+<!--
+  Elliot's Block World
+  Designed by Elliot (age 6), built with Claude Code.
+
+  Elliot walks across a blocky world: grassy land, sandy desert, snowy land,
+  then Dragon Peak. Click a block to dig it, click empty air to build with the
+  block picked in the bar at the bottom. Dig up 💎 gems and throw them at the
+  Big Grumpy Dragon. Every BOOP makes him less grumpy; at zero he becomes
+  Elliot's friend and you win!
+
+  Grown-ups: most numbers you might want to tweak are in the "SETTINGS" block
+  near the top of the <script>.
+-->
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; touch-action: none;
+    font-family: 'Comic Sans MS', 'Chalkboard SE', 'Trebuchet MS', sans-serif; }
+  canvas { display: block; position: fixed; inset: 0; cursor: crosshair; }
+
+  /* ---------- Top HUD ---------- */
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px;
+    align-items: center; pointer-events: none; }
+  .pill { background: rgba(255,255,255,0.9); border-radius: 18px; padding: 6px 14px; font-size: 24px;
+    font-weight: bold; color: #333; box-shadow: 0 3px 0 rgba(0,0,0,0.25); white-space: nowrap; }
+  #progress { flex: 1; position: relative; height: 40px; background: rgba(255,255,255,0.85); border-radius: 20px;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.25); display: flex; justify-content: space-between; align-items: center;
+    padding: 0 12px; font-size: 22px; min-width: 160px; }
+  #progress .track { position: absolute; left: 12px; right: 12px; top: 50%; height: 6px; margin-top: -3px;
+    background: linear-gradient(90deg, #5cb85c 0 25%, #f2d98a 25% 50%, #dff3ff 50% 75%, #9a7ae0 75%); border-radius: 3px; }
+  #progress span { position: relative; }
+  #me { position: absolute; top: 2px; font-size: 26px; transform: translateX(-50%); transition: left 0.1s linear; }
+  #mute { pointer-events: auto; border: none; cursor: pointer; font-size: 26px; }
+
+  /* ---------- Hotbar (blocks you collected) ---------- */
+  #hotbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
+    background: rgba(0,0,0,0.45); padding: 6px; border-radius: 14px; max-width: calc(100% - 440px); overflow-x: auto; }
+  .slot { position: relative; width: 58px; height: 58px; flex: 0 0 auto; border-radius: 10px; border: 4px solid rgba(255,255,255,0.35);
+    background-size: cover; image-rendering: pixelated; cursor: pointer; }
+  .slot.sel { border-color: #ffeb3b; box-shadow: 0 0 10px #ffeb3b; }
+  .slot b { position: absolute; right: 2px; bottom: 0; color: #fff; font-size: 18px; text-shadow: 2px 2px 0 #000; }
+  #hotbar .empty { color: #fff; font-size: 18px; padding: 14px 10px; }
+
+  /* ---------- Big touch buttons ---------- */
+  .btn { position: fixed; bottom: 14px; width: 92px; height: 92px; border-radius: 24px; border: none;
+    background: rgba(255,255,255,0.88); font-size: 46px; box-shadow: 0 6px 0 rgba(0,0,0,0.3); cursor: pointer; touch-action: none; }
+  .btn:active, .btn.down { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,0.3); background: #fff59d; }
+  #bLeft { left: 14px; } #bRight { left: 118px; } #bJump { right: 14px; }
+  #bThrow { right: 118px; width: 150px; font-size: 30px; font-weight: bold; background: #b3f0ff; display: none; }
+
+  @media (max-width: 820px) {
+    #hotbar { bottom: auto; top: 64px; max-width: calc(100% - 20px); }
+    #region { display: none; } .pill { font-size: 20px; padding: 6px 10px; }
+    .btn { width: 80px; height: 80px; font-size: 40px; } #bRight { left: 104px; } #bThrow { right: 104px; width: 130px; font-size: 26px; }
+  }
+
+  #toast { position: fixed; top: 140px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,0.95);
+    padding: 10px 22px; border-radius: 18px; font-size: 26px; font-weight: bold; color: #333; text-align: center;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.25); opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: 90%; }
+
+  /* ---------- Start / win screens ---------- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(20,20,60,0.55); z-index: 10; }
+  .card { background: #fff; border-radius: 28px; padding: 28px 34px; max-width: 600px; width: 92%; text-align: center;
+    box-shadow: 0 10px 0 rgba(0,0,0,0.3); }
+  .card h1 { margin: 0 0 8px; font-size: 44px; color: #2e7d32; }
+  .card p { font-size: 22px; color: #444; margin: 10px 0; }
+  .big { font-size: 34px; font-weight: bold; border: none; border-radius: 22px; padding: 16px 40px; margin: 10px 6px 0;
+    background: #4caf50; color: #fff; box-shadow: 0 6px 0 #2e7d32; cursor: pointer; font-family: inherit; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #2e7d32; }
+  .big.blue { background: #2196f3; box-shadow: 0 6px 0 #1565c0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="pill" id="hearts">❤️❤️❤️❤️❤️</div>
+  <div class="pill" id="gems">💎 0</div>
+  <div class="pill" id="bones">🦴 0</div>
+  <div class="pill" id="region">🌳 Grassy Land</div>
+  <div id="progress"><div class="track"></div><span>🌳</span><span>🏜️</span><span>❄️</span><span>🐉</span><div id="me">🧑</div></div>
+  <button class="pill" id="mute" title="Sound on/off">🔊</button>
+</div>
+
+<div id="hotbar"></div>
+
+<button class="btn" id="bLeft" aria-label="Walk left">◀️</button>
+<button class="btn" id="bRight" aria-label="Walk right">▶️</button>
+<button class="btn" id="bJump" aria-label="Jump">⬆️</button>
+<button class="btn" id="bThrow" aria-label="Throw a gem">💎 Throw</button>
+
+<div id="toast"></div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>⛏️ Elliot's Block World 🧱</h1>
+    <p>Walk through the <b>grassy land</b> 🌳, the <b>sandy desert</b> 🏜️ and the <b>snowy land</b> ❄️.</p>
+    <p>👆 <b>Click a block</b> to dig it.<br>👆 <b>Click empty air</b> to build a block.<br>◀️ ▶️ to walk, ⬆️ to jump.</p>
+    <p>Dig up shiny <b>💎 gems</b>, then throw them at the <b>Big Grumpy Dragon</b> 🐉 at the very end!</p>
+    <p>Watch out for 🌵 cactus, 🧟 zombies, 💀 skeletons and 🌿 Poof Bushes! <b>Click a bad guy</b> to make him go POOF.
+       Give a 🐺 wolf a 🦴 bone and he'll be your friend!</p>
+    <button class="big" id="playBtn">▶ Play!</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="winScreen">
+  <div class="card">
+    <div style="font-size:90px">🏆</div>
+    <h1>YOU DID IT, ELLIOT!</h1>
+    <p>You beat the Big Grumpy Dragon! 🐉<br>Now he's not grumpy anymore... he's your <b>best friend!</b> 💜</p>
+    <button class="big" id="againBtn">🔄 Play Again</button>
+    <button class="big blue" id="keepBtn">🧱 Keep Building</button>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// SETTINGS (grown-ups: tweak these!)
+// =====================================================================
+const BIOME_W   = 70;    // how many blocks wide each land is
+const H         = 48;    // world height in blocks
+const GROUND    = 20;    // normal ground height (row number, smaller = higher)
+const REACH     = 7;     // how far away (in blocks) Elliot can dig/build
+const WALK      = 5.5;   // walking speed (blocks per second)
+const JUMP      = 12.5;  // jump power
+const GRAVITY   = 32;
+const DRAGON_HP = 6;     // how many gem BOOPs to beat the dragon
+const START_ITEMS = { 2: 10 };   // start with 10 dirt blocks
+const MAX_HEARTS = 5;            // Elliot's hearts
+const HEAL_EVERY = 8;            // seconds without getting hurt to get 1 heart back
+// How many of each creature live in each land: [grassy, desert, snowy]
+const SPAWNS = {
+  zombie:   [3, 2, 1],
+  skeleton: [0, 3, 2],
+  bush:     [1, 2, 2],
+  wolf:     [3, 0, 3],
+};
+
+const W = BIOME_W * 3 + 50;      // grass + desert + snow + Dragon Peak
+const ARENA_X = BIOME_W * 3;     // where Dragon Peak starts
+
+// =====================================================================
+// BLOCK TYPES
+// =====================================================================
+const AIR=0, GRASS=1, DIRT=2, STONE=3, WOOD=4, LEAVES=5, SAND=6, SANDSTONE=7, CACTUS=8,
+      SNOW=9, ICE=10, PINE=11, GEM=12, BEDROCK=13, WATER=14, CRYSTAL=15,
+      // "decor" versions: natural trees & cactus you can walk through
+      TRUNK=16, LEAF=17, PINELEAF=18, CACTUSD=19;
+const PASS = []; [AIR, WATER, TRUNK, LEAF, PINELEAF, CACTUSD].forEach(t => PASS[t] = true);
+const TEX  = t => ({[TRUNK]: WOOD, [LEAF]: LEAVES, [PINELEAF]: PINE, [CACTUSD]: CACTUS})[t] ?? t;
+const ITEM_ORDER = [DIRT, GRASS, STONE, WOOD, LEAVES, SAND, SANDSTONE, CACTUS, SNOW, ICE, PINE, CRYSTAL];
+
+// =====================================================================
+// SOUND (Web Audio, no files)
+// =====================================================================
+let actx = null, master = null, muted = false;
+function initAudio() {
+  if (actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  master = actx.createGain(); master.gain.value = 0.35; master.connect(actx.destination);
+}
+function tone(freq, dur, type = 'sine', vol = 0.5, slideTo = null, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  dig:   () => { tone(220, 0.08, 'square', 0.25, 90); tone(140, 0.06, 'triangle', 0.3, 70, 0.03); },
+  place: () => tone(330, 0.09, 'triangle', 0.45, 200),
+  jump:  () => tone(300, 0.15, 'sine', 0.35, 620),
+  gem:   () => [880, 1175, 1568].forEach((f, i) => tone(f, 0.18, 'sine', 0.35, null, i * 0.07)),
+  throw: () => tone(500, 0.15, 'sine', 0.3, 1100),
+  boop:  () => { tone(700, 0.2, 'square', 0.25, 250); tone(1000, 0.15, 'sine', 0.3, null, 0.08); },
+  whoosh:() => tone(600, 0.35, 'sawtooth', 0.12, 120),
+  roar:  () => { tone(140, 0.6, 'sawtooth', 0.18, 90); tone(210, 0.5, 'square', 0.08, 130, 0.05); },
+  nope:  () => tone(200, 0.12, 'triangle', 0.3, 160),
+  ouch:  () => tone(520, 0.2, 'square', 0.22, 240),
+  nap:   () => [523, 440, 349, 262].forEach((f, i) => tone(f, 0.3, 'sine', 0.35, null, i * 0.18)),
+  poof:  () => { tone(300, 0.25, 'triangle', 0.4, 900); tone(1200, 0.15, 'sine', 0.2, 1800, 0.08); },
+  bigpoof: () => { tone(120, 0.5, 'sawtooth', 0.25, 50); tone(900, 0.4, 'triangle', 0.25, 200); },
+  fizz:  () => tone(700, 1.1, 'sawtooth', 0.07, 1800),
+  bone:  () => tone(400, 0.15, 'triangle', 0.25, 700),
+  pick:  () => tone(900, 0.1, 'sine', 0.35, 1300),
+  tame:  () => [660, 880, 1320, 1760].forEach((f, i) => tone(f, 0.18, 'sine', 0.35, null, i * 0.09)),
+  woof:  () => { tone(260, 0.1, 'square', 0.2, 180); tone(300, 0.1, 'square', 0.2, 200, 0.15); },
+  win:   () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.45, null, i * 0.14)),
+};
+
+// =====================================================================
+// TINY HELPERS
+// =====================================================================
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const irand = (a, b) => Math.floor(rand(a, b + 1));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function shade(hex, amt) { // lighten (+) or darken (-) a #rrggbb colour
+  const n = parseInt(hex.slice(1), 16);
+  const c = s => clamp(((n >> s) & 255) + amt, 0, 255);
+  return `rgb(${c(16)},${c(8)},${c(0)})`;
+}
+function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+
+let toastTimer = 0;
+function toast(msg, secs = 2.5) { const t = $('toast'); t.innerHTML = msg; t.style.opacity = 1; toastTimer = secs; }
+
+// =====================================================================
+// BLOCK PICTURES: each block is drawn once onto a small canvas, 8x8 "pixels"
+// =====================================================================
+let T = 40;           // size of one block on screen (set in resize())
+const tileImg = [];
+function makeTiles() {
+  for (let t = 1; t <= CRYSTAL; t++) {
+    if (t === WATER) continue;
+    const c = document.createElement('canvas'); c.width = c.height = T;
+    const g = c.getContext('2d'), r = seeded(t * 977 + 13), p = T / 8;
+    const px = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.floor(x * p), Math.floor(y * p), Math.ceil(p), Math.ceil(p)); };
+    const noisy = (base, amt) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(base, Math.round((r() - 0.5) * amt))); };
+    switch (t) {
+      case GRASS: noisy('#8b5a2b', 30); for (let x = 0; x < 8; x++) { const d = 2 + (r() < 0.4 ? 1 : 0); for (let y = 0; y < d; y++) px(x, y, shade('#5cb85c', Math.round((r() - .5) * 30))); } break;
+      case SNOW:  noisy('#8b5a2b', 30); for (let x = 0; x < 8; x++) { const d = 2 + (r() < 0.5 ? 1 : 0); for (let y = 0; y < d; y++) px(x, y, shade('#f4f8ff', -Math.round(r() * 18))); } break;
+      case DIRT:  noisy('#8b5a2b', 34); break;
+      case STONE: noisy('#8d8d8d', 34); break;
+      case WOOD:  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(x % 3 === 0 ? '#6e4a26' : '#8b6234', Math.round((r() - .5) * 18))); break;
+      case LEAVES:noisy('#3e9b3e', 50); break;
+      case PINE:  noisy('#2f7a4a', 40); for (let x = 0; x < 8; x++) if (r() < 0.6) px(x, 0, '#f4f8ff'); break;
+      case SAND:  noisy('#f2d98a', 24); break;
+      case SANDSTONE: for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(y % 3 === 2 ? '#c9a95a' : '#e0c070', Math.round((r() - .5) * 14))); break;
+      case CACTUS: for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, (x === 0 || x === 7) ? '#2c7d34' : x % 3 === 1 ? '#2f8f3a' : '#3aa845'); for (let i = 0; i < 4; i++) px(irand(1, 6), irand(0, 7), '#d9f5c0'); break;
+      case ICE:   noisy('#a8dcf5', 16); for (let i = 0; i < 4; i++) px(i + 2, 5 - i, '#ffffff'); break;
+      case GEM:   noisy('#8d8d8d', 34); [[1,1,'#4ff0ff'],[2,1,'#4ff0ff'],[1,2,'#b8faff'],[5,2,'#ff7ad9'],[6,3,'#ff7ad9'],[5,3,'#ffd0f0'],[3,5,'#4ff0ff'],[3,6,'#4ff0ff'],[4,5,'#b8faff']].forEach(a => px(...a)); break;
+      case BEDROCK: noisy('#3a3a3a', 40); break;
+      case CRYSTAL: noisy('#7e5bd6', 40); for (let i = 0; i < 3; i++) px(irand(0, 7), irand(0, 7), '#d8c8ff'); break;
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, T - 1, T - 1);
+    tileImg[t] = c;
+  }
+}
+
+// =====================================================================
+// THE WORLD
+// =====================================================================
+let grid, heights;
+const get = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? AIR : grid[y * W + x];
+const set = (x, y, t) => { if (x >= 0 && x < W && y >= 0 && y < H) grid[y * W + x] = t; };
+const biomeOf = x => Math.min(3, Math.floor(x / BIOME_W));
+
+function makeWorld() {
+  grid = new Uint8Array(W * H);
+  heights = new Array(W);
+  const p1 = rand(0, 9), p2 = rand(0, 9);
+  for (let x = 0; x < W; x++) {
+    const amp = [3, 2, 4, 0][biomeOf(x)];
+    heights[x] = x >= ARENA_X - 4 ? GROUND : Math.round(GROUND + amp * (Math.sin(x * 0.08 + p1) * 0.6 + Math.sin(x * 0.19 + p2) * 0.4));
+  }
+  // a flat spot for the lake in the grassy land
+  const LAKE = [28, 38];
+  for (let x = LAKE[0]; x <= LAKE[1]; x++) heights[x] = heights[LAKE[0] - 1];
+  // keep every step only 1 block high, so Elliot can always walk (auto-hop) over hills
+  for (let x = 1; x < W; x++) heights[x] = clamp(heights[x], heights[x - 1] - 1, heights[x - 1] + 1);
+  for (let x = W - 2; x >= 0; x--) heights[x] = clamp(heights[x], heights[x + 1] - 1, heights[x + 1] + 1);
+
+  for (let x = 0; x < W; x++) {
+    const b = biomeOf(x), h = heights[x];
+    for (let y = h; y < H; y++) {
+      let t;
+      if (y >= H - 1) t = BEDROCK;
+      else if (y === h) t = [GRASS, SAND, SNOW, CRYSTAL][b];
+      else if (y < h + 4) t = [DIRT, y < h + 2 ? SAND : SANDSTONE, DIRT, CRYSTAL][b];
+      else t = Math.random() < 0.025 && y > h + 5 ? GEM : STONE;
+      set(x, y, t);
+    }
+  }
+  // the lake
+  for (let x = LAKE[0]; x <= LAKE[1]; x++) {
+    const h = heights[x], d = 1 + Math.round(2 * Math.sin(Math.PI * (x - LAKE[0]) / (LAKE[1] - LAKE[0])));
+    for (let y = h; y < h + d; y++) set(x, y, WATER);
+    set(x, h + d, SAND);
+  }
+  // little ice ponds in the snow
+  for (let i = 0; i < 3; i++) { const s = irand(150, 200); for (let x = s; x < s + irand(3, 5); x++) set(x, heights[x], ICE); }
+
+  // trees in the grassy land
+  for (let x = 10; x < BIOME_W - 4; x += irand(6, 10)) {
+    if (x > LAKE[0] - 4 && x < LAKE[1] + 4) continue;
+    const h = heights[x];
+    for (let y = h - 4; y < h; y++) set(x, y, TRUNK);
+    for (let dy = -6; dy <= -4; dy++) for (let dx = -2; dx <= 2; dx++)
+      if (!(Math.abs(dx) === 2 && dy !== -5) && get(x + dx, h + dy) === AIR) set(x + dx, h + dy, LEAF);
+    for (let dx = -1; dx <= 1; dx++) set(x + dx, h - 7, LEAF);
+  }
+  // cactus in the desert
+  for (let x = BIOME_W + 4; x < BIOME_W * 2 - 4; x += irand(6, 11)) {
+    const h = heights[x]; for (let y = h - irand(2, 3); y < h; y++) set(x, y, CACTUSD);
+  }
+  // pine trees in the snowy land
+  for (let x = BIOME_W * 2 + 4; x < ARENA_X - 6; x += irand(5, 9)) {
+    const h = heights[x];
+    for (let y = h - 3; y < h; y++) set(x, y, TRUNK);
+    [[-4, 2], [-5, 1], [-6, 1], [-7, 0]].forEach(([dy, w]) => { for (let dx = -w; dx <= w; dx++) if (get(x + dx, h + dy) === AIR) set(x + dx, h + dy, PINELEAF); });
+  }
+  // gems close to the top, so there are always plenty to find
+  set(8, heights[8] + 2, GEM);                                   // one right near the start
+  for (let b = 0; b < 3; b++) for (let i = 0; i < 5; i++) {
+    const x = irand(b * BIOME_W + 3, b * BIOME_W + BIOME_W - 3);
+    if (get(x, heights[x] + 2) !== WATER) set(x, heights[x] + irand(2, 4), GEM);
+  }
+  [216, 224, 232, 248].forEach(x => set(x, heights[x] + 1, GEM)); // a few at Dragon Peak
+}
+
+// =====================================================================
+// ELLIOT (the player)
+// =====================================================================
+const player = { x: 4, y: 0, w: 0.7, h: 1.75, vx: 0, vy: 0, onGround: false, facing: 1, walk: 0, knock: 0,
+                 hearts: MAX_HEARTS, invuln: 0, regen: 0 };
+let items = {}, selected = DIRT, gems = 0, bones = 0;
+const keys = { left: false, right: false, jump: false };
+
+function solidAt(tx, ty) {
+  if (tx < 0 || tx >= W || ty >= H) return true;
+  if (ty < 0) return false;
+  return !PASS[grid[ty * W + tx]];
+}
+function hitsSolid(x, y, w, h) {
+  for (let ty = Math.floor(y); ty <= Math.floor(y + h - 0.001); ty++)
+    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 0.001); tx++) if (solidAt(tx, ty)) return true;
+  return false;
+}
+
+function updatePlayer(dt) {
+  const p = player;
+  const inWater = get(Math.floor(p.x + p.w / 2), Math.floor(p.y + p.h / 2)) === WATER;
+  let dir = 0;
+  if (napping) { p.vx = 0; return; }
+  if (p.knock > 0) p.knock -= dt;
+  else { if (keys.left) dir -= 1; if (keys.right) dir += 1; }
+  if (dir) p.facing = dir;
+  const speed = inWater ? WALK * 0.6 : WALK;
+  if (p.knock <= 0) p.vx += (dir * speed - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 8));
+
+  if (keys.jump && p.knock <= 0) {
+    if (inWater) p.vy = -6;                       // swim up
+    else if (p.onGround) { p.vy = -JUMP; sfx.jump(); }
+  }
+  p.vy += (inWater ? GRAVITY * 0.3 : GRAVITY) * dt;
+  p.vy = Math.min(p.vy, inWater ? 4 : 20);
+
+  moveBody(p, dt, dir);
+  p.walk = p.onGround && Math.abs(p.vx) > 0.5 ? p.walk + dt * 10 : 0;
+
+  // 🌵 cactus pokes! (touching any cactus block takes a heart)
+  for (let ty = Math.floor(p.y - 0.08); ty <= Math.floor(p.y + p.h + 0.08); ty++)
+    for (let tx = Math.floor(p.x - 0.08); tx <= Math.floor(p.x + p.w + 0.08); tx++) {
+      const t = get(tx, ty);
+      if (t === CACTUS || t === CACTUSD) { hurt(tx + 0.5, 'Ouch! 🌵'); }
+    }
+  // hearts slowly come back when Elliot hasn't been hurt for a while
+  p.invuln -= dt; p.regen += dt;
+  if (p.regen > HEAL_EVERY && p.hearts < MAX_HEARTS) { p.hearts++; p.regen = 0; floatText(p.x + p.w / 2, p.y - 0.3, '+❤️'); }
+}
+
+// Moves anything with a box (Elliot, zombies, wolves...) and stops it at walls and floors.
+function moveBody(b, dt, dir) {
+  b.blocked = false;
+  b.x += b.vx * dt;                                     // move sideways
+  if (hitsSolid(b.x, b.y, b.w, b.h)) {
+    if (b.vx > 0) b.x = Math.floor(b.x + b.w) - b.w - 0.001; else b.x = Math.floor(b.x) + 1.001;
+    // auto-hop over 1-block steps so little hands don't need to time jumps
+    if (dir && b.onGround && !hitsSolid(b.x + dir * 0.2, b.y - 1.05, b.w, b.h)) b.vy = -JUMP * 0.78;
+    b.vx = 0; b.blocked = true;
+  }
+  b.y += b.vy * dt; b.onGround = false;                 // move up/down
+  if (hitsSolid(b.x, b.y, b.w, b.h)) {
+    if (b.vy > 0) { b.y = Math.floor(b.y + b.h) - b.h; b.onGround = true; }
+    else b.y = Math.floor(b.y) + 1;
+    b.vy = 0;
+  }
+}
+
+// =====================================================================
+// HEARTS: getting hurt is gentle. Run out and Elliot just takes a nap
+// and wakes up at the start of the land he's in, keeping all his stuff.
+// =====================================================================
+function hurt(fromX, word = 'Ouch!') {
+  const p = player, c = pCenter();
+  if (p.invuln > 0 || napping) return;
+  p.hearts--; p.invuln = 1.2; p.regen = 0;
+  p.vx = Math.sign(c.x - fromX || -p.facing) * 7; p.vy = -6; p.knock = 0.35;
+  sfx.ouch(); floatText(c.x, p.y - 0.4, word);
+  if (p.hearts <= 0) nap();
+}
+let napping = false;
+function nap() {
+  napping = true; sfx.nap();
+  toast('Oops! Elliot is tired 💤<br>Back to the start of this land!<br>(You still have all your stuff!)', 3.5);
+  setTimeout(() => {
+    const b = biomeOf(Math.floor(pCenter().x)), cx = b === 0 ? 4 : b * BIOME_W + 2;
+    let y = heights[cx] - 2; while (y > 0 && hitsSolid(cx, y, player.w, player.h)) y--;
+    Object.assign(player, { x: cx, y, vx: 0, vy: 0, hearts: MAX_HEARTS, invuln: 2.5, knock: 0 });
+    for (const m of mobs) {
+      if (m.tamed) { m.x = cx - 1; m.y = y; m.vy = 0; }               // your wolves come with you
+      else if (Math.abs(m.x - cx) < 10) m.x += 12;                     // shoo bad guys away from the wake-up spot
+    }
+    napping = false;
+  }, 900);
+}
+
+// =====================================================================
+// DIG & BUILD
+// =====================================================================
+const pCenter = () => ({ x: player.x + player.w / 2, y: player.y + player.h / 2 });
+function inReach(tx, ty) { const c = pCenter(); return Math.hypot(tx + 0.5 - c.x, ty + 0.5 - c.y) <= REACH; }
+
+function dig(tx, ty) {
+  const t = get(tx, ty);
+  if (t === AIR || t === WATER || t === BEDROCK || !inReach(tx, ty)) return false;
+  set(tx, ty, AIR);
+  burst(tx + 0.5, ty + 0.5, t === GEM ? '#4ff0ff' : tileColor(TEX(t)), 8);
+  if (t === GEM) { gems++; sfx.gem(); floatText(tx + 0.5, ty, '+1 💎'); updateHud(); if (gems === 1) toast('You found a gem! 💎<br>Find more and take them to the dragon →'); }
+  else { const it = TEX(t); items[it] = (items[it] || 0) + 1; sfx.dig(); if (!items[selected]) selected = it; drawHotbar(); }
+  return true;
+}
+function build(tx, ty) {
+  const t = get(tx, ty);
+  if ((t !== AIR && t !== WATER) || !inReach(tx, ty) || ty < 0 || ty >= H || tx < 0 || tx >= W) return false;
+  if (!items[selected]) { toast('Dig some blocks first! ⛏️', 1.5); sfx.nope(); return false; }
+  const p = player; // don't build a block inside Elliot
+  if (tx < p.x + p.w && tx + 1 > p.x && ty < p.y + p.h && ty + 1 > p.y) return false;
+  set(tx, ty, selected);
+  items[selected]--; sfx.place();
+  if (!items[selected]) selected = ITEM_ORDER.find(i => items[i] > 0) ?? DIRT;
+  drawHotbar();
+  return true;
+}
+const tileColor = t => ({ [GRASS]: '#5cb85c', [DIRT]: '#8b5a2b', [STONE]: '#8d8d8d', [WOOD]: '#8b6234', [LEAVES]: '#3e9b3e', [SAND]: '#f2d98a',
+  [SANDSTONE]: '#e0c070', [CACTUS]: '#3aa845', [SNOW]: '#f4f8ff', [ICE]: '#a8dcf5', [PINE]: '#2f7a4a', [CRYSTAL]: '#7e5bd6' })[t] || '#999';
+
+// =====================================================================
+// THE BIG GRUMPY DRAGON
+// =====================================================================
+const dragon = {};
+function resetDragon() {
+  Object.assign(dragon, { x: 240, y: GROUND - 1, vx: 0, vy: 0, state: 'sleep', hp: DRAGON_HP, t: 0, flash: 0,
+    facing: -1, targetX: 235, swoopTimer: 4, hitCool: 0, swoopT: 0, tx: 0, ty: 0, heartT: 0 });
+}
+let winTimer = -1, won = false;
+
+function updateDragon(dt) {
+  const d = dragon, c = pCenter(), ox = d.x, oy = d.y;
+  d.t += dt; d.flash = Math.max(0, d.flash - dt); d.hitCool -= dt;
+  const inArena = c.x > ARENA_X - 2;
+
+  if (d.state === 'sleep') {
+    d.y = GROUND - 1 + Math.sin(d.t * 2) * 0.05;
+    if (inArena) wakeDragon();
+  } else if (d.state === 'patrol') {
+    d.x += clamp(d.targetX - d.x, -4 * dt, 4 * dt);
+    d.y += (14.5 + Math.sin(d.t * 1.5) * 1 - d.y) * Math.min(1, dt * 2);
+    if (Math.abs(d.x - d.targetX) < 0.5) d.targetX = rand(ARENA_X + 4, W - 6);
+    d.swoopTimer -= dt;
+    if (d.swoopTimer <= 0 && inArena) { d.state = 'swoop'; d.swoopT = 0; d.tx = c.x; d.ty = c.y; sfx.whoosh(); }
+  } else if (d.state === 'swoop') {
+    d.swoopT += dt;
+    const dx = d.tx - d.x, dy = d.ty - d.y, dist = Math.hypot(dx, dy);
+    if (dist > 0.1) { d.x += dx / dist * 8 * dt; d.y += dy / dist * 8 * dt; }
+    if (dist < 0.5 || d.swoopT > 1.6) d.state = 'rise';
+  } else if (d.state === 'rise') {
+    d.y -= 6 * dt; d.x += d.facing * 3 * dt;
+    if (d.y <= 14.8) { d.state = 'patrol'; d.swoopTimer = rand(4, 7); d.targetX = rand(ARENA_X + 4, W - 6); }
+  } else if (d.state === 'happy') {
+    // the friendly dragon floats next to Elliot and makes hearts
+    const hx = c.x - player.facing * 2.5, hy = c.y - 2.5;
+    d.x += (hx - d.x) * Math.min(1, dt * 2); d.y += (hy - d.y) * Math.min(1, dt * 2);
+    d.heartT -= dt; if (d.heartT <= 0) { d.heartT = 0.35; floatText(d.x + rand(-1, 1), d.y - 1, '💜'); }
+  }
+  d.x = clamp(d.x, ARENA_X - 30, W - 3);
+  d.vx = (d.x - ox) / dt; d.vy = (d.y - oy) / dt;
+  if (Math.abs(d.vx) > 0.3) d.facing = Math.sign(d.vx);
+  else if (d.state !== 'sleep') d.facing = Math.sign(c.x - d.x) || 1;
+
+  // a gentle bump: the dragon just blows Elliot back a bit, no hurting!
+  if ((d.state === 'patrol' || d.state === 'swoop' || d.state === 'rise') && d.hitCool <= 0 && Math.hypot(c.x - d.x, c.y - d.y) < 1.8) {
+    d.hitCool = 1.5; player.vx = Math.sign(c.x - d.x || -1) * 9; player.vy = -8; player.knock = 0.6;
+    sfx.whoosh(); floatText(c.x, c.y - 1.5, 'Whoosh! 💨');
+    if (d.state === 'swoop') d.state = 'rise';
+  }
+  if (winTimer > 0) { winTimer -= dt; if (winTimer <= 0) showWin(); }
+}
+function wakeDragon() {
+  if (dragon.state !== 'sleep') return;
+  dragon.state = 'patrol'; dragon.swoopTimer = 3; sfx.roar();
+  floatText(dragon.x, dragon.y - 2.5, 'RAWR! 😠');
+  toast(gems ? 'The Big Grumpy Dragon woke up!<br>Tap 💎 Throw or click him to BOOP him!' : 'The Big Grumpy Dragon woke up!<br>Dig for 💎 gems to throw at him!', 4);
+}
+
+// =====================================================================
+// THROWING GEMS
+// =====================================================================
+const shots = [];
+let throwCool = 0;
+
+// =====================================================================
+// BAD GUYS AND WOLVES
+//   zombie   – wobbly green guy, shuffles after Elliot
+//   skeleton – rattly bone guy, tosses bones (pick them up!)
+//   bush     – sneaky Poof Bush, tiptoes close, wiggles, then POOF!
+//   wolf     – nips at Elliot... unless you click it with a 🦴 bone. Then it's YOUR wolf!
+// Click any bad guy to make it go POOF.
+// =====================================================================
+const MOB = {
+  zombie:   { w: 0.7,  h: 1.75, speed: 2.0, see: 8 },
+  skeleton: { w: 0.65, h: 1.75, speed: 2.2, see: 11 },
+  bush:     { w: 0.9,  h: 0.9,  speed: 2.6, see: 8 },
+  wolf:     { w: 1.0,  h: 0.8,  speed: 4.2, see: 6 },
+};
+let mobs = [];
+const boneShots = [];
+const boxHit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const mid = m => ({ x: m.x + m.w / 2, y: m.y + m.h / 2 });
+
+function spawnMobs() {
+  mobs = [];
+  for (const type in SPAWNS) SPAWNS[type].forEach((count, b) => {
+    for (let i = 0; i < count; i++) {
+      const d = MOB[type], x = irand(b * BIOME_W + 12, b * BIOME_W + BIOME_W - 5);
+      mobs.push({ type, x, y: heights[x] - d.h - 0.05, w: d.w, h: d.h, vx: 0, vy: 0, onGround: false,
+                  facing: -1, wdir: 0, timer: 0, cool: rand(1, 3), touchCool: 0, charge: 0, anim: rand(0, 6), tamed: false });
+    }
+  });
+}
+
+function updateMobs(dt) {
+  const c = pCenter();
+  for (const m of mobs.slice()) {
+    if (!mobs.includes(m)) continue;                     // it was poofed this frame
+    if (Math.abs(m.x - c.x) > 32 && !m.tamed) continue;  // far-away creatures wait
+    const d = MOB[m.type], mc = mid(m), dx = c.x - mc.x, dy = c.y - mc.y, adx = Math.abs(dx);
+    m.anim += dt; m.cool -= dt; m.timer -= dt; m.touchCool -= dt;
+    let dir = 0, speed = d.speed;
+    const wander = () => { if (m.timer <= 0) { m.wdir = irand(-1, 1); m.timer = rand(1.5, 3.5); } dir = m.wdir; speed *= 0.4; };
+
+    if (m.tamed) {
+      // 🐺💜 your wolf: chases bad guys close by, otherwise follows Elliot
+      let target = null, best = 7;
+      for (const o of mobs) if (!o.tamed && o !== m) { const dd = Math.hypot(mid(o).x - mc.x, mid(o).y - mc.y); if (dd < best) { best = dd; target = o; } }
+      if (target) { dir = Math.sign(mid(target).x - mc.x); speed = 6; if (boxHit(m, target)) { poofMob(target); sfx.woof(); } }
+      else if (Math.hypot(dx, dy) > 20) { m.x = c.x - player.facing * 1.5; m.y = player.y; m.vy = 0; }
+      else if (adx > 2.2) { dir = Math.sign(dx); speed = adx > 6 ? 7 : 5; }
+      if (dy < -2 && adx < 4 && m.onGround) m.vy = -JUMP;
+    } else if (m.type === 'zombie') {
+      if (adx < d.see && Math.abs(dy) < 5) dir = Math.sign(dx); else wander();
+    } else if (m.type === 'skeleton') {
+      if (adx < d.see && Math.abs(dy) < 6) {
+        dir = adx < 4 ? -Math.sign(dx) : adx > 7 ? Math.sign(dx) : 0;   // keeps a little distance
+        if (m.cool <= 0 && !napping) { tossBone(m); m.cool = rand(2.2, 3.2); }
+      } else wander();
+    } else if (m.type === 'bush') {
+      if (m.charge > 0) {                                  // wiggling... about to POOF
+        m.charge -= dt; m.vx = 0;
+        if (m.charge <= 0) { bushPoof(m); continue; }
+      } else if (adx < d.see && Math.abs(dy) < 4) {
+        dir = Math.sign(dx);
+        if (Math.hypot(dx, dy) < 1.6) { m.charge = 1.2; sfx.fizz(); floatText(mc.x, m.y - 0.3, '💨 fzzzz...'); }
+      } else wander();
+    } else if (m.type === 'wolf') {
+      if (adx < d.see && Math.abs(dy) < 3) dir = Math.sign(dx); else wander();
+    }
+
+    m.vx += (dir * speed - m.vx) * Math.min(1, dt * 10);
+    m.vy = Math.min(m.vy + GRAVITY * dt, 20);
+    moveBody(m, dt, dir);
+    if (m.blocked && m.onGround && dir) m.vy = -JUMP * 0.95;          // hop up walls when chasing
+    if (m.type === 'skeleton' && adx < d.see) m.facing = Math.sign(dx) || 1; else if (dir) m.facing = dir;
+    if (!m.tamed && m.x > ARENA_X - 4) { m.x = ARENA_X - 4; m.wdir = -1; } // bad guys stay out of Dragon Peak
+
+    // bumping into a bad guy takes a heart (Poof Bushes only hurt when they POOF)
+    if (!m.tamed && m.type !== 'bush' && m.touchCool <= 0 && boxHit(m, player)) {
+      m.touchCool = 1; hurt(mc.x, m.type === 'wolf' ? 'Nip! 🐺' : 'Ouch!');
+    }
+  }
+}
+
+function tossBone(m) {
+  const mc = mid(m), c = pCenter(), t = 0.9;
+  boneShots.push({ x: mc.x, y: m.y + 0.3, vx: (c.x - mc.x) / t, vy: (c.y - m.y - 0.3 - 0.5 * 20 * t * t) / t, landed: false, life: 3, rot: 0 });
+  sfx.bone();
+}
+function updateBones(dt) {
+  for (let i = boneShots.length - 1; i >= 0; i--) {
+    const b = boneShots[i];
+    b.life -= dt;
+    const pb = { x: player.x - 0.3, y: player.y - 0.3, w: player.w + 0.6, h: player.h + 0.6 };
+    const touching = b.x > pb.x && b.x < pb.x + pb.w && b.y > pb.y && b.y < pb.y + pb.h;
+    if (!b.landed) {
+      b.x += b.vx * dt; b.vy += 20 * dt; b.y += b.vy * dt; b.rot += dt * 12;
+      if (touching && !napping) { boneShots.splice(i, 1); hurt(b.x, 'Bonk! 🦴'); continue; }
+      if (solidAt(Math.floor(b.x), Math.floor(b.y))) { b.landed = true; b.y = Math.floor(b.y) - 0.15; b.life = 20; b.rot = 0; }
+    } else if (touching) {                                  // walk over a bone to pick it up
+      boneShots.splice(i, 1); bones++; sfx.pick(); floatText(b.x, b.y - 0.5, '+1 🦴'); updateHud(); continue;
+    }
+    if (b.life <= 0) boneShots.splice(i, 1);
+  }
+}
+
+function poofMob(m) {
+  const i = mobs.indexOf(m); if (i < 0) return;
+  mobs.splice(i, 1);
+  const mc = mid(m);
+  burst(mc.x, mc.y, { zombie: '#7bc96f', skeleton: '#f4f2ea', bush: '#4caf50', wolf: '#c8ccd3' }[m.type], 14);
+  burst(mc.x, mc.y, '#ffeb3b', 6);
+  sfx.poof(); floatText(mc.x, m.y - 0.3, 'POOF! ✨');
+  if (m.type === 'skeleton') { bones += 2; floatText(mc.x, m.y - 1.1, '+2 🦴'); updateHud(); }
+}
+function bushPoof(m) {
+  const mc = mid(m), c = pCenter();
+  mobs.splice(mobs.indexOf(m), 1);
+  burst(mc.x, mc.y, '#4caf50', 24); burst(mc.x, mc.y, '#ff7ad9', 10); burst(mc.x, mc.y, '#ffeb3b', 10);
+  sfx.bigpoof(); floatText(mc.x, m.y - 0.5, 'POOF!! 🌿');
+  if (Math.hypot(c.x - mc.x, c.y - mc.y) < 2.6) { hurt(mc.x, 'Whoa! 💨'); player.vx *= 1.6; player.vy = -9; }
+}
+function mobAt(wp) {
+  return mobs.find(m => wp.x > m.x - 0.3 && wp.x < m.x + m.w + 0.3 && wp.y > m.y - 0.3 && wp.y < m.y + m.h + 0.3);
+}
+let tamedOnce = false;
+function clickMob(m) {
+  const mc = mid(m);
+  if (m.type !== 'wolf') return poofMob(m);
+  if (m.tamed) { sfx.woof(); floatText(mc.x, m.y - 0.3, '💜 Woof!'); return; }
+  if (bones > 0) {
+    bones--; m.tamed = true; sfx.tame(); burst(mc.x, mc.y, '#ff7ad9', 12);
+    floatText(mc.x, m.y - 0.3, 'Tamed! 🐺💜'); updateHud();
+    if (!tamedOnce) { tamedOnce = true; toast('You tamed a wolf! 🐺💜<br>He follows you and chases the bad guys!', 3.5); }
+  } else {
+    toast('Wolves love bones! 🦴<br>Get bones from skeletons 💀', 2.5); sfx.nope();
+    m.vx = Math.sign(mc.x - pCenter().x || 1) * 8; m.vy = -5; m.touchCool = 1;
+  }
+}
+
+// ---------- drawing the creatures (all made of simple boxes) ----------
+function drawMob(m, ox, oy) {
+  const X = m.x * T - ox, Y = m.y * T - oy, bw = m.w * T, bh = m.h * T, f = m.facing || 1;
+  if (X < -3 * T || X > canvas.width + 3 * T) return;
+  // R(x, y, w, h, colour) uses fractions of the creature's box, flipped to face the right way
+  const R = (x, y, w, h, col) => { ctx.fillStyle = col; const rx = f > 0 ? x : 1 - x - w; ctx.fillRect(X + rx * bw, Y + y * bh, w * bw, h * bh); };
+  const moving = Math.abs(m.vx) > 0.3, step = moving ? Math.sin(m.anim * 10) * 0.05 : 0;
+  if (m.type === 'zombie') {           // goofy green guy in a purple shirt, arms out
+    R(0.1, 0.68 + Math.max(0, step), 0.36, 0.32 - Math.max(0, step), '#5b4636'); R(0.54, 0.68 + Math.max(0, -step), 0.36, 0.32 - Math.max(0, -step), '#5b4636');
+    R(0, 0.36, 1, 0.34, '#8e6cc4'); R(0.15, 0.52, 0.22, 0.08, '#7556ad');
+    R(0.55, 0.4 + step, 0.8, 0.1, '#7bc96f');
+    R(-0.02, 0.02, 1.04, 0.35, '#7bc96f'); R(0.1, -0.02, 0.35, 0.06, '#4d8f44');
+    R(0.45, 0.11, 0.2, 0.11, '#fff'); R(0.74, 0.11, 0.2, 0.11, '#fff');
+    R(0.53, 0.15, 0.07, 0.05, '#222'); R(0.82, 0.13, 0.07, 0.05, '#222');
+    R(0.58, 0.27, 0.28, 0.05, '#3a2a2a');
+  } else if (m.type === 'skeleton') {  // rattly bone guy with a big toothy grin
+    const bone = '#ece9de';
+    R(0.25, 0.68 + Math.max(0, step), 0.15, 0.32, bone); R(0.6, 0.68 + Math.max(0, -step), 0.15, 0.32, bone);
+    R(0.15, 0.38, 0.7, 0.3, bone); for (let i = 0; i < 4; i++) R(0.15, 0.42 + i * 0.065, 0.7, 0.022, '#9a978c');
+    R(0.68, 0.4, 0.12, 0.28, bone);
+    R(0, 0.02, 1, 0.34, '#f7f5ee');
+    R(0.42, 0.1, 0.22, 0.13, '#333'); R(0.72, 0.1, 0.22, 0.13, '#333');
+    R(0.48, 0.13, 0.06, 0.04, '#fff'); R(0.78, 0.13, 0.06, 0.04, '#fff');
+    R(0.5, 0.27, 0.42, 0.06, '#333'); for (let i = 0; i < 4; i++) R(0.53 + i * 0.1, 0.27, 0.05, 0.06, '#fff');
+  } else if (m.type === 'bush') {      // sneaky Poof Bush: a leafy ball with feet
+    const wig = m.charge > 0, flash = wig && Math.floor(m.anim * 12) % 2 === 0;
+    const r = bw * 0.55 * (wig ? 1 + 0.15 * Math.abs(Math.sin(m.anim * 20)) : 1);
+    const cx = X + bw / 2 + (wig ? Math.sin(m.anim * 40) * 3 : 0), cy = Y + bh * 0.42;
+    ctx.fillStyle = '#6d4c2f'; ctx.fillRect(X + bw * 0.2, Y + bh * 0.8 + step * T, bw * 0.2, bh * 0.2); ctx.fillRect(X + bw * 0.6, Y + bh * 0.8 - step * T, bw * 0.2, bh * 0.2);
+    ctx.fillStyle = flash ? '#ffffff' : '#4caf50'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = flash ? '#e0ffe0' : '#388e3c';
+    [[-0.5, -0.3], [0.4, -0.5], [-0.2, 0.5], [0.55, 0.35]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(cx + a * r, cy + b * r, r * 0.25, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + f * r * 0.15, cy - r * 0.15, r * 0.22, 0, 7); ctx.arc(cx + f * r * 0.6, cy - r * 0.15, r * 0.22, 0, 7); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(cx + f * r * 0.22, cy - r * 0.12, r * 0.1, 0, 7); ctx.arc(cx + f * r * 0.67, cy - r * 0.12, r * 0.1, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#1b5e20'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx + f * r * 0.4, cy + r * 0.2, r * 0.22, 0.2, Math.PI - 0.2); ctx.stroke();
+  } else if (m.type === 'wolf') {      // grey wolf; tamed ones get a red collar and a happy tongue
+    const fur = m.tamed ? '#d3d6dc' : '#a9adb5';
+    R(0.15, 0.66 + Math.max(0, step), 0.12, 0.34, fur); R(0.62, 0.66 + Math.max(0, -step), 0.12, 0.34, fur);
+    R(-0.18, 0.2 + (m.tamed ? Math.sin(m.anim * 12) * 0.05 : 0), 0.28, 0.12, fur);
+    R(0.08, 0.28, 0.72, 0.42, fur);
+    R(0.66, 0.02, 0.44, 0.42, fur); R(1.0, 0.2, 0.22, 0.17, '#8f939b'); R(1.17, 0.2, 0.07, 0.07, '#222');
+    R(0.68, -0.1, 0.1, 0.14, fur); R(0.9, -0.1, 0.1, 0.14, fur);
+    R(0.88, 0.13, 0.08, 0.08, '#222');
+    if (m.tamed) { R(0.62, 0.36, 0.12, 0.32, '#e53935'); R(1.04, 0.36, 0.08, 0.1, '#ff7a9a'); }
+    else R(0.84, 0.08, 0.16, 0.035, '#444');
+  }
+}
+function drawBones(ox, oy) {
+  for (const b of boneShots) {
+    const sx = b.x * T - ox, sy = b.y * T - oy, L = T * 0.45;
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(b.rot);
+    if (b.landed) { ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 150); }
+    ctx.fillStyle = '#f7f5ee'; ctx.fillRect(-L / 2, -T * 0.05, L, T * 0.1);
+    for (const e of [-1, 1]) { ctx.beginPath(); ctx.arc(e * L / 2, -T * 0.06, T * 0.07, 0, 7); ctx.arc(e * L / 2, T * 0.06, T * 0.07, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function throwAt(wx, wy) {
+  if (won || dragon.state === 'happy' || throwCool > 0) return;
+  if (gems <= 0) { toast('No gems! Dig for more 💎⛏️', 2); sfx.nope(); return; }
+  const c = pCenter(), dx = wx - c.x, dy = wy - c.y, dist = Math.hypot(dx, dy) || 1;
+  gems--; updateHud(); throwCool = 0.3; sfx.throw();
+  shots.push({ x: c.x, y: c.y - 0.3, vx: dx / dist * 16, vy: dy / dist * 16, life: 1.6 });
+}
+function throwAtDragon() {
+  const c = pCenter(), d = dragon, time = Math.hypot(d.x - c.x, d.y - c.y) / 16;
+  throwAt(d.x + d.vx * time, d.y + d.vy * time); // aim where he's going to be
+}
+function updateShots(dt) {
+  throwCool -= dt;
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i];
+    s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    if (Math.random() < 0.6) particles.push({ x: s.x, y: s.y, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.4, color: '#b8faff', size: 0.12 });
+    const d = dragon;
+    if (d.state !== 'happy' && Math.hypot(s.x - d.x, s.y - d.y) < 1.9) {
+      shots.splice(i, 1); hitDragon(); continue;
+    }
+    if (s.life <= 0 || solidAt(Math.floor(s.x), Math.floor(s.y))) {
+      shots.splice(i, 1); gems++; updateHud(); // missed? you get the gem back, no worries!
+      burst(s.x, s.y, '#4ff0ff', 5);
+    }
+  }
+}
+function hitDragon() {
+  const d = dragon;
+  if (d.state === 'sleep') wakeDragon();
+  d.hp--; d.flash = 0.35; sfx.boop();
+  burst(d.x, d.y, '#ff7ad9', 14);
+  floatText(d.x, d.y - 2, d.hp > 0 ? 'BOOP! 💥' : 'Hee hee! 😊');
+  if (d.hp > 0) { if (d.state === 'swoop') d.state = 'rise'; return; }
+  d.state = 'happy'; won = true; winTimer = 2.5; sfx.win();
+  toast('The dragon is not grumpy anymore! 💜', 3);
+  updateHud();
+}
+
+// =====================================================================
+// SPARKLES, FLOATING WORDS, CONFETTI
+// =====================================================================
+const particles = [], texts = [], confetti = [];
+function burst(x, y, color, n) { for (let i = 0; i < n; i++) particles.push({ x, y, vx: rand(-4, 4), vy: rand(-6, 1), life: rand(0.4, 0.8), color, size: rand(0.1, 0.22), grav: true }); }
+function floatText(x, y, text) { texts.push({ x, y, text, life: 1.4 }); }
+function updateFx(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; if (p.grav) p.vy += 20 * dt; if ((p.life -= dt) <= 0) particles.splice(i, 1); }
+  for (let i = texts.length - 1; i >= 0; i--) { const t = texts[i]; t.y -= dt * 1.2; if ((t.life -= dt) <= 0) texts.splice(i, 1); }
+  for (let i = confetti.length - 1; i >= 0; i--) { const c = confetti[i]; c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt; if (c.y > innerHeight + 20) confetti.splice(i, 1); }
+}
+function makeConfetti() {
+  const cols = ['#ff5252', '#ffeb3b', '#4caf50', '#2196f3', '#e040fb', '#ff9800'];
+  for (let i = 0; i < 160; i++) confetti.push({ x: rand(0, innerWidth), y: rand(-innerHeight, 0), vx: rand(-40, 40), vy: rand(120, 260), r: rand(0, 6), vr: rand(-6, 6), c: cols[i % cols.length], s: rand(8, 14) });
+}
+
+// =====================================================================
+// DRAWING
+// =====================================================================
+const canvas = $('game'), ctx = canvas.getContext('2d');
+let camX = 0, camY = 0, hover = null;
+
+function resize() {
+  canvas.width = innerWidth; canvas.height = innerHeight;
+  T = clamp(Math.round(innerHeight / 15), 28, 60);
+  ctx.imageSmoothingEnabled = false;
+  makeTiles(); drawHotbar();
+}
+
+// sky colours for each land: [top, bottom]
+const SKIES = [['#5fb8ff', '#c8ecff'], ['#ffb85c', '#fff0c8'], ['#9fc3e6', '#f2f8ff'], ['#3a2a7a', '#ff9ec4']];
+function mix(a, b, k) { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = s => Math.round(((pa >> s) & 255) * (1 - k) + ((pb >> s) & 255) * k); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; }
+function skyAt(x) {
+  // blends smoothly over ~14 blocks around each border between lands
+  const f = clamp(x / BIOME_W - 0.1, 0, 3), i = Math.floor(f), k = clamp((f - i - 0.8) * 5, 0, 1), j = Math.min(3, i + 1);
+  return { top: mix(SKIES[i][0], SKIES[j][0], k), bot: mix(SKIES[i][1], SKIES[j][1], k), night: i >= 3 ? 1 : i === 2 ? k : 0 };
+}
+
+function draw(time) {
+  const vw = canvas.width / T, vh = canvas.height / T, c = pCenter();
+  camX = clamp(c.x - vw / 2, 0, W - vw); camY = clamp(c.y - vh * 0.55, 0, H - vh);
+  const ox = Math.round(camX * T), oy = Math.round(camY * T);
+
+  // sky
+  const sky = skyAt(c.x), g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  g.addColorStop(0, sky.top); g.addColorStop(1, sky.bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (sky.night > 0) { ctx.fillStyle = `rgba(255,255,255,${sky.night * 0.8})`; for (let i = 0; i < 60; i++) { const sx = (i * 197 + 40) % canvas.width, sy = (i * 89) % (canvas.height * 0.5); ctx.fillRect(sx, sy, 3, 3); } }
+  // clouds (slow parallax)
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let i = 0; i < 8; i++) { const cx = ((i * 420 - camX * T * 0.3 + time * 0.01) % (canvas.width + 400) + canvas.width + 400) % (canvas.width + 400) - 200, cy = 40 + (i * 53) % 160;
+    ctx.fillRect(cx, cy, 160, 34); ctx.fillRect(cx + 30, cy - 18, 90, 20); }
+
+  // blocks
+  const x0 = Math.floor(camX), x1 = Math.ceil(camX + vw), y0 = Math.floor(camY), y1 = Math.ceil(camY + vh);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (x < 0 || x >= W || y < 0 || y >= H) continue;
+    const t = grid[y * W + x], sx = x * T - ox, sy = y * T - oy;
+    if (y > heights[x] && (t === AIR || PASS[t])) { ctx.fillStyle = '#3b3226'; ctx.fillRect(sx, sy, T, T); } // cave wall behind dug-out holes
+    if (t === AIR) continue;
+    if (t === WATER) { ctx.fillStyle = 'rgba(50,130,255,0.6)'; ctx.fillRect(sx, sy, T, T); continue; }
+    ctx.drawImage(tileImg[TEX(t)], sx, sy);
+    const depth = y - heights[x];
+    if (depth > 1) { ctx.fillStyle = `rgba(0,0,0,${Math.min(0.45, depth * 0.035)})`; ctx.fillRect(sx, sy, T, T); }
+  }
+
+  // hover square: white = you can reach it, red = too far
+  if (hover && !won) {
+    const ok = inReach(hover.x, hover.y);
+    ctx.strokeStyle = ok ? 'rgba(255,255,255,0.95)' : 'rgba(255,80,80,0.6)'; ctx.lineWidth = 3;
+    ctx.strokeRect(hover.x * T - ox + 1.5, hover.y * T - oy + 1.5, T - 3, T - 3);
+  }
+
+  drawDragon(ox, oy);
+  for (const m of mobs) drawMob(m, ox, oy);
+  drawBones(ox, oy);
+  // Elliot blinks for a moment after getting hurt
+  ctx.globalAlpha = player.invuln > 0 && Math.floor(player.invuln * 10) % 2 ? 0.35 : 1;
+  if (napping) ctx.globalAlpha = 0.3;
+  drawElliot(ox, oy);
+  ctx.globalAlpha = 1;
+
+  // flying gems
+  for (const s of shots) { const sx = s.x * T - ox, sy = s.y * T - oy, r = T * 0.22;
+    ctx.fillStyle = '#4ff0ff'; ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r, sy); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+  for (const p of particles) { ctx.globalAlpha = clamp(p.life * 2, 0, 1); ctx.fillStyle = p.color; ctx.fillRect(p.x * T - ox, p.y * T - oy, p.size * T, p.size * T); }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(T * 0.6)}px Comic Sans MS, sans-serif`;
+  for (const t of texts) { ctx.globalAlpha = clamp(t.life, 0, 1); ctx.lineWidth = 5; ctx.strokeStyle = '#000'; ctx.strokeText(t.text, t.x * T - ox, t.y * T - oy); ctx.fillStyle = '#fff'; ctx.fillText(t.text, t.x * T - ox, t.y * T - oy); }
+  ctx.globalAlpha = 1;
+  for (const k of confetti) { ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.r); ctx.fillStyle = k.c; ctx.fillRect(-k.s / 2, -k.s / 4, k.s, k.s / 2); ctx.restore(); }
+}
+
+// Elliot: red cap, yellow shirt, green trousers
+function drawElliot(ox, oy) {
+  const p = player, x = p.x * T - ox, y = p.y * T - oy, w = p.w * T, h = p.h * T, f = p.facing;
+  const swing = Math.sin(p.walk) * h * 0.06;
+  // legs
+  ctx.fillStyle = '#3c9a3c';
+  ctx.fillRect(x + w * 0.1, y + h * 0.68 + Math.max(0, swing), w * 0.36, h * 0.28 - Math.max(0, swing));
+  ctx.fillRect(x + w * 0.54, y + h * 0.68 + Math.max(0, -swing), w * 0.36, h * 0.28 - Math.max(0, -swing));
+  ctx.fillStyle = '#6d4c2f'; ctx.fillRect(x + w * 0.06, y + h * 0.94, w * 0.4, h * 0.06); ctx.fillRect(x + w * 0.54, y + h * 0.94, w * 0.4, h * 0.06);
+  // shirt + arms
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(x, y + h * 0.36, w, h * 0.33);
+  ctx.fillStyle = '#f0b400'; ctx.fillRect(x + w * 0.5 - w * 0.14 * f - w * 0.1, y + h * 0.38 + swing, w * 0.2, h * 0.26);
+  ctx.fillStyle = '#f5c9a0'; ctx.fillRect(x + w * 0.5 - w * 0.14 * f - w * 0.1, y + h * 0.6 + swing, w * 0.2, h * 0.06);
+  // head
+  ctx.fillStyle = '#f5c9a0'; ctx.fillRect(x - w * 0.02, y + h * 0.04, w * 1.04, h * 0.33);
+  ctx.fillStyle = '#7a4a22'; ctx.fillRect(x - w * 0.02, y + h * 0.06, w * 1.04, h * 0.07);           // hair
+  ctx.fillRect(f > 0 ? x - w * 0.02 : x + w * 0.82, y + h * 0.06, w * 0.2, h * 0.16);
+  ctx.fillStyle = '#e53935'; ctx.fillRect(x - w * 0.04, y, w * 1.08, h * 0.08);                     // red cap
+  ctx.fillRect(f > 0 ? x + w * 0.7 : x - w * 0.36, y + h * 0.06, w * 0.66, h * 0.035);              // cap brim
+  ctx.fillStyle = '#222';                                                                         // eyes
+  const ex = f > 0 ? x + w * 0.55 : x + w * 0.15;
+  ctx.fillRect(ex, y + h * 0.17, w * 0.1, h * 0.06); ctx.fillRect(ex + w * 0.22, y + h * 0.17, w * 0.1, h * 0.06);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(ex + w * 0.08, y + h * 0.29, w * 0.18, h * 0.025);        // smile
+  // name tag
+  ctx.font = `bold ${Math.round(T * 0.42)}px Comic Sans MS, sans-serif`; ctx.textAlign = 'center';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('Elliot', x + w / 2, y - T * 0.15);
+  ctx.fillStyle = '#fff'; ctx.fillText('Elliot', x + w / 2, y - T * 0.15);
+}
+
+// The Big Grumpy Dragon: round and teal, with a peachy tummy and little yellow horns
+function drawDragon(ox, oy) {
+  const d = dragon, s = T, cx = d.x * T - ox, cy = d.y * T - oy;
+  if (cx < -5 * T || cx > canvas.width + 5 * T) return;
+  const happy = d.state === 'happy', asleep = d.state === 'sleep', fl = d.flash > 0 && Math.floor(d.flash * 20) % 2 === 0;
+  const body = fl ? '#ffffff' : happy ? '#6fe0c4' : '#3fbfa0', dark = fl ? '#dddddd' : '#2e8f78';
+  const flap = asleep ? 0.2 : Math.sin(d.t * 8) * 0.5;
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(d.facing, 1);
+  const ell = (x, y, rx, ry, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x * s, y * s, rx * s, ry * s, 0, 0, Math.PI * 2); ctx.fill(); };
+  const tri = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s)); ctx.closePath(); ctx.fill(); };
+  tri([[-0.4, -0.4], [-1.5, -1.5 + flap], [-0.1, -0.9]], dark);                    // back wing
+  tri([[-1.1, 0.1], [-2.2, -0.5], [-1.0, 0.5]], body);                             // tail
+  tri([[-2.2, -0.5], [-2.5, -0.9], [-1.9, -0.6]], '#ffd23f');                      // tail tip
+  ell(0, 0, 1.3, 0.8, body);                                                       // body
+  ell(0.2, 0.25, 0.85, 0.45, '#ffd1a8');                                           // tummy
+  ctx.fillStyle = dark; ctx.fillRect(-0.7 * s, 0.6 * s, 0.35 * s, 0.35 * s); ctx.fillRect(0.4 * s, 0.6 * s, 0.35 * s, 0.35 * s); // feet
+  tri([[0.0, -0.5], [-0.9, -1.8 + flap], [0.5, -0.8]], shade('#3fbfa0', 30));     // front wing
+  tri([[1.05, -1.05], [1.0, -1.5], [1.3, -1.1]], '#ffd23f');                       // horns
+  tri([[1.45, -1.1], [1.55, -1.55], [1.7, -1.05]], '#ffd23f');
+  ell(1.35, -0.6, 0.62, 0.55, body);                                               // head
+  ell(1.85, -0.45, 0.4, 0.28, body);                                               // snout
+  ctx.fillStyle = '#1d5e4e'; ctx.fillRect(2.0 * s, -0.55 * s, 0.07 * s, 0.07 * s);  // nostril
+  if (asleep) {                                                                    // closed eyes + Zzz
+    ctx.strokeStyle = '#123'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(1.3 * s, -0.75 * s); ctx.lineTo(1.6 * s, -0.75 * s); ctx.stroke();
+  } else if (happy) {                                                              // happy ^ eyes and pink cheeks
+    ctx.strokeStyle = '#123'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(1.45 * s, -0.7 * s, 0.13 * s, Math.PI, 0); ctx.stroke();
+    ell(1.55, -0.4, 0.13, 0.08, '#ff8fb1');
+  } else {                                                                         // grumpy eyes + eyebrow
+    ell(1.45, -0.72, 0.17, 0.17, '#fff'); ell(1.5, -0.7, 0.08, 0.09, '#123');
+    ctx.strokeStyle = '#123'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(1.25 * s, -1.0 * s); ctx.lineTo(1.65 * s, -0.85 * s); ctx.stroke();
+  }
+  ctx.restore();
+  if (asleep) { ctx.font = `bold ${Math.round(T * 0.5)}px sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.fillText('z Z z', cx + d.facing * 1.6 * T, cy - 1.6 * T - Math.sin(d.t * 2) * 6); }
+  // grumpy meter above his head
+  if (!happy && !asleep) {
+    const bw = 3 * T, bx = cx - bw / 2, by = Math.max(70, cy - 2.3 * T);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bx - 3, by - 3, bw + 6, T * 0.35 + 6);
+    ctx.fillStyle = '#ff5c8a'; ctx.fillRect(bx, by, bw * d.hp / DRAGON_HP, T * 0.35);
+    ctx.font = `${Math.round(T * 0.5)}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('😠', bx - 6, by + T * 0.35);
+  }
+}
+
+// =====================================================================
+// HUD
+// =====================================================================
+const REGIONS = ['🌳 Grassy Land', '🏜️ Sandy Desert', '❄️ Snowy Land', '🐉 Dragon Peak'];
+function updateHud() {
+  $('gems').textContent = '💎 ' + gems;
+  $('bones').textContent = '🦴 ' + bones;
+  $('hearts').textContent = '❤️'.repeat(Math.max(0, player.hearts)) + '🤍'.repeat(MAX_HEARTS - Math.max(0, player.hearts));
+  $('region').textContent = REGIONS[biomeOf(Math.floor(pCenter().x))];
+  $('me').style.left = (12 + (pCenter().x / W) * ($('progress').clientWidth - 24)) + 'px';
+  const showThrow = dragon.state !== 'sleep' && dragon.state !== 'happy' && pCenter().x > ARENA_X - 25;
+  $('bThrow').style.display = showThrow ? 'block' : 'none';
+  $('bThrow').textContent = '💎 Throw (' + gems + ')';
+}
+function drawHotbar() {
+  const bar = $('hotbar'); if (!items) return;
+  const owned = ITEM_ORDER.filter(i => items[i] > 0);
+  bar.innerHTML = owned.length ? '' : '<div class="empty">⛏️ Dig blocks to collect them!</div>';
+  for (const it of owned) {
+    const d = document.createElement('div');
+    d.className = 'slot' + (it === selected ? ' sel' : '');
+    d.style.backgroundImage = `url(${tileImg[it].toDataURL()})`;
+    d.innerHTML = `<b>${items[it]}</b>`;
+    d.onpointerdown = e => { e.stopPropagation(); selected = it; drawHotbar(); sfx.place(); };
+    bar.appendChild(d);
+  }
+}
+
+// =====================================================================
+// INPUT: mouse / touch on the world, keyboard, and the big buttons
+// =====================================================================
+let pointerMode = null, lastTile = null;
+function worldPoint(e) { return { x: (e.clientX + Math.round(camX * T)) / T, y: (e.clientY + Math.round(camY * T)) / T }; }
+function act(wp, mode) {
+  const tx = Math.floor(wp.x), ty = Math.floor(wp.y);
+  lastTile = tx + ',' + ty;
+  if (mode === 'dig') return dig(tx, ty);
+  if (mode === 'build') return build(tx, ty);
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  if (!started) return;
+  initAudio();
+  canvas.setPointerCapture(e.pointerId);
+  const wp = worldPoint(e), d = dragon;
+  // clicked on (or near) the dragon? throw a gem at him!
+  if (d.state !== 'happy' && Math.hypot(wp.x - d.x, wp.y - d.y) < 2.5 && pCenter().x > ARENA_X - 25) { throwAt(wp.x, wp.y); pointerMode = null; return; }
+  // clicked a creature? bad guys go POOF, wolves get a bone
+  const m = mobAt(wp);
+  if (m) {
+    const mc = mid(m);
+    if (Math.hypot(mc.x - pCenter().x, mc.y - pCenter().y) > REACH) toast('Too far! Walk closer 👣', 1.2); else clickMob(m);
+    pointerMode = null; return;
+  }
+  const tx = Math.floor(wp.x), ty = Math.floor(wp.y), t = get(tx, ty);
+  if (!inReach(tx, ty)) { toast('Too far! Walk closer 👣', 1.2); pointerMode = null; return; }
+  pointerMode = (e.button === 2 || t === AIR || t === WATER) ? 'build' : 'dig';
+  act(wp, pointerMode);
+});
+canvas.addEventListener('pointermove', e => {
+  const wp = worldPoint(e); hover = { x: Math.floor(wp.x), y: Math.floor(wp.y) };
+  if (pointerMode && lastTile !== hover.x + ',' + hover.y) act(wp, pointerMode); // drag to dig/build lots
+});
+const endPointer = () => { pointerMode = null; };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { hover = null; });
+
+const KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump' };
+addEventListener('keydown', e => {
+  if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; e.preventDefault(); initAudio(); }
+  if (e.key === 't' || e.key === 'T') throwAtDragon();
+  const n = parseInt(e.key); // number keys pick a block
+  if (n >= 1 && n <= 9) { const owned = ITEM_ORDER.filter(i => items[i] > 0); if (owned[n - 1]) { selected = owned[n - 1]; drawHotbar(); } }
+});
+addEventListener('keyup', e => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
+
+function holdButton(id, key) {
+  const b = $(id);
+  const on = e => { e.preventDefault(); initAudio(); keys[key] = true; b.classList.add('down'); };
+  const off = e => { e.preventDefault(); keys[key] = false; b.classList.remove('down'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+  b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+}
+holdButton('bLeft', 'left'); holdButton('bRight', 'right'); holdButton('bJump', 'jump');
+$('bThrow').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); throwAtDragon(); });
+$('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; });
+
+// =====================================================================
+// START, WIN, PLAY AGAIN
+// =====================================================================
+let started = false;
+function newGame() {
+  makeWorld();
+  Object.assign(player, { x: 4, y: heights[4] - 2, vx: 0, vy: 0, facing: 1, knock: 0 });
+  items = { ...START_ITEMS }; selected = DIRT; gems = 0; bones = 0;
+  Object.assign(player, { hearts: MAX_HEARTS, invuln: 0, regen: 0 }); napping = false;
+  boneShots.length = 0; spawnMobs();
+  shots.length = particles.length = texts.length = confetti.length = 0;
+  won = false; winTimer = -1;
+  resetDragon(); drawHotbar(); updateHud();
+}
+function showWin() { $('winScreen').classList.remove('hidden'); makeConfetti(); }
+$('playBtn').onclick = () => { initAudio(); started = true; $('startScreen').classList.add('hidden'); sfx.gem();
+  toast('Walk right ▶️ to find the dragon!<br>Dig ⛏️ for 💎 gems on the way!', 4); };
+$('againBtn').onclick = () => { $('winScreen').classList.add('hidden'); newGame(); sfx.gem(); };
+$('keepBtn').onclick = () => { $('winScreen').classList.add('hidden'); };
+
+// =====================================================================
+// MAIN LOOP
+// =====================================================================
+let last = performance.now(), hudT = 0;
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  if (started) { updatePlayer(dt); updateMobs(dt); updateBones(dt); updateDragon(dt); updateShots(dt); }
+  updateFx(dt);
+  if ((hudT -= dt) <= 0) { hudT = 0.1; updateHud(); }
+  if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').style.opacity = 0;
+  draw(now);
+  requestAnimationFrame(loop);
+}
+addEventListener('resize', resize);
+resize(); newGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
