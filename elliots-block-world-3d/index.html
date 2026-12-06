@@ -1,0 +1,2293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Elliot's Block World 3D</title>
+<!--
+  Elliot's Block World 3D
+  Designed by Elliot (age 6), built with Claude Code.
+
+  The sequel to Elliot's Block World, now in 3D! Blocky Elliot walks through the
+  grassy land, the sandy desert, the snowy land and up to Dragon Peak.
+  Dig blocks, build with them, find 💎 gems and BOOP the Big Grumpy Dragon
+  with gems until he becomes Elliot's friend.
+
+  Creatures: zombies, skeletons (they toss bones, pick them up!), sneaky Poof
+  Bushes, wolves (give them a 🦴 bone to make a friend), and Elliot's own idea:
+  the Creeper, a green leafy vine creature who hisses, blinks and goes KA-BOOM!
+
+  Day and night: daytime lasts 20 minutes, then a short night when the bad guys
+  come out. They burn in the sunshine and drop loot. Friendly sheep (snip them
+  for wool), cows and chickens live in the lands. Chop oak logs, craft planks
+  and a crafting table (🛠️ button or E), then a bed. Sleep in it at night to skip
+  straight to morning with no bad guys.
+
+  The world goes on forever in every direction. Dig deep for 🔷 diamonds, and
+  craft swords (wood, stone, diamond: fewer bonks to POOF a bad guy) and armor
+  (leather from zombies, or diamond: bad guys hurt less) at a crafting table.
+
+  Portals: dig deep for ⬛ obsidian, 🔩 iron ore and 🪨 flint (from stone), craft
+  🔥 flint and steel, build a ring of obsidian and light the middle. Standing up,
+  it leads to the Nether (a hot red cave world with lava). Lying flat on the
+  ground, it zooms you to Dragon Peak.
+
+  Torches (1 plank → 4) light up caves and nights. Cushions (2 wool → 2): click
+  one to sit on it (hearts come back faster), walk to stand up, click it again
+  while sitting to pick it up.
+
+  Controls
+    Laptop: click the game to grab the mouse. Mouse = look around,
+            ▲ ▼ / W S = walk, ◀ ▶ / A D = turn around, Space = jump,
+            left click = dig (or POOF a bad guy), right click = build,
+            1-9 or mouse wheel = pick a block, G = throw a gem, C = camera,
+            Esc = let go of the mouse.
+    Tablet: drag the screen to look, ◀▲▼▶ buttons to walk, ⬆ to jump,
+            tap a block to dig/build (the ⛏️/🧱 button switches), 💎 to throw.
+
+  Uses three.js (r149, MIT licence), saved next to this file as three.min.js,
+  so the game works with no internet, even double-clicked from disk.
+
+  Grown-ups: the numbers you might want to tweak are in "SETTINGS" at the top
+  of the <script>.
+-->
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87ceeb; touch-action: none;
+    font-family: 'Comic Sans MS', 'Chalkboard SE', 'Trebuchet MS', sans-serif; }
+  canvas { display: block; position: fixed; inset: 0; }
+
+  /* ---------- Top HUD ---------- */
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: center;
+    pointer-events: none; flex-wrap: wrap; }
+  .pill { background: rgba(255,255,255,0.9); border-radius: 18px; padding: 6px 14px; font-size: 24px;
+    font-weight: bold; color: #333; box-shadow: 0 3px 0 rgba(0,0,0,0.25); white-space: nowrap; }
+  #progress { flex: 1; position: relative; height: 40px; background: rgba(255,255,255,0.85); border-radius: 20px;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.25); display: flex; justify-content: space-between; align-items: center;
+    padding: 0 12px; font-size: 22px; min-width: 160px; }
+  #progress .track { position: absolute; left: 12px; right: 12px; top: 50%; height: 6px; margin-top: -3px;
+    background: linear-gradient(90deg, #5cb85c 0 38%, #f2d98a 38% 76%, #dff3ff 76% 83%, #9a7ae0 83%); border-radius: 3px; }
+  #progress span { position: relative; }
+  #hearts { font-size: 19px; padding: 7px 10px; letter-spacing: -2px; }
+  .half { position: relative; display: inline-block; }
+  .half span { position: absolute; left: 0; top: 0; width: 50%; overflow: hidden; }
+  #me { position: absolute; top: 2px; font-size: 26px; transform: translateX(-50%); }
+  .btn { pointer-events: auto; border: none; cursor: pointer; font-size: 26px; font-family: inherit; }
+  #dragonBar { display: none; }
+  #boomBtn.on { background: #ff9800; color: #fff; box-shadow: 0 0 12px #ff9800, 0 3px 0 rgba(0,0,0,0.25); }
+
+  /* ---------- Hotbar (blocks you collected) ---------- */
+  #hotbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
+    background: rgba(0,0,0,0.45); padding: 6px; border-radius: 14px; max-width: calc(100% - 20px); overflow-x: auto; }
+  .slot { position: relative; width: 58px; height: 58px; flex: 0 0 auto; border-radius: 10px; border: 4px solid rgba(255,255,255,0.35);
+    background-size: cover; image-rendering: pixelated; cursor: pointer; }
+  .slot.sel { border-color: #ffeb3b; box-shadow: 0 0 10px #ffeb3b; }
+  .slot b { position: absolute; right: 2px; bottom: 0; color: #fff; font-size: 18px; text-shadow: 2px 2px 0 #000; }
+  #hotbar .empty { color: #fff; font-size: 18px; padding: 14px; }
+
+  /* ---------- Crosshair, toast, hurt flash ---------- */
+  #cross { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; display: none; }
+  #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+  #cross::before { left: 11px; top: 0; width: 4px; height: 26px; }
+  #cross::after  { top: 11px; left: 0; height: 4px; width: 26px; }
+  #toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,0.95);
+    border-radius: 20px; padding: 10px 22px; font-size: 30px; font-weight: bold; color: #333; opacity: 0;
+    transition: opacity 0.3s; pointer-events: none; text-align: center; box-shadow: 0 4px 0 rgba(0,0,0,0.25); }
+  #portalFx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(rgba(176,124,255,0.3), rgba(90,31,176,0.95)); }
+  #hurt { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(transparent 40%, rgba(255,0,0,0.55)); opacity: 0; }
+  #paused { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,0.6); color: #fff;
+    font-size: 26px; padding: 10px 22px; border-radius: 16px; pointer-events: none; display: none; }
+
+  /* ---------- Touch buttons (only shown on tablets/phones) ---------- */
+  #touch { display: none; }
+  .tbtn { position: fixed; width: 74px; height: 74px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.8);
+    background: rgba(0,0,0,0.35); color: #fff; font-size: 34px; display: flex; align-items: center; justify-content: center;
+    font-family: inherit; touch-action: none; }
+  .tbtn:active, .tbtn.on { background: rgba(255,235,59,0.6); }
+  #tUp    { left: 100px; bottom: 186px; }
+  #tDown  { left: 100px; bottom: 30px; }
+  #tLeft  { left: 22px;  bottom: 108px; }
+  #tRight { left: 178px; bottom: 108px; }
+  #tJump  { right: 30px;  bottom: 100px; width: 96px; height: 96px; font-size: 44px; }
+  #tMode  { right: 140px; bottom: 30px; }
+  #tGem   { right: 140px; bottom: 140px; }
+  body.touch #hotbar { bottom: 120px; }
+  /* phones: smaller buttons so they don't bump into each other */
+  @media (max-width: 600px) {
+    .tbtn { width: 58px; height: 58px; font-size: 26px; }
+    #tUp { left: 70px; bottom: 140px; } #tDown { left: 70px; bottom: 14px; }
+    #tLeft { left: 8px; bottom: 77px; } #tRight { left: 132px; bottom: 77px; }
+    #tJump { right: 10px; bottom: 70px; width: 76px; height: 76px; font-size: 36px; }
+    #tMode { right: 96px; bottom: 14px; } #tGem { right: 96px; bottom: 140px; }
+    body.touch #hotbar { bottom: 212px; }
+    .pill { font-size: 18px; padding: 4px 10px; }
+    #toast { font-size: 20px; width: max-content; max-width: 90%; }
+  }
+
+  /* ---------- Big friendly overlays ---------- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.35); z-index: 10; }
+  .overlay.hidden { display: none; }
+  .card { background: #fff; border-radius: 30px; padding: 26px 34px; max-width: 660px; width: calc(100% - 30px);
+    text-align: center; box-shadow: 0 8px 0 rgba(0,0,0,0.3); max-height: calc(100% - 30px); overflow-y: auto; }
+  .card h1 { margin: 0 0 10px; font-size: 40px; color: #5a3ea8; }
+  .card p { font-size: 21px; color: #333; margin: 10px 0; line-height: 1.4; }
+  button.big { font-family: inherit; font-size: 32px; font-weight: bold; color: #fff; background: #4caf50; border: none;
+    border-radius: 22px; padding: 14px 34px; margin: 10px 8px 0; cursor: pointer; box-shadow: 0 6px 0 #2e7d32; }
+  button.big.blue { background: #2196f3; box-shadow: 0 6px 0 #1565c0; }
+  .recipe { display: flex; align-items: center; gap: 10px; background: #f3efe6; border-radius: 18px; padding: 10px 14px; margin: 10px 0; }
+  .recipe.locked { opacity: 0.5; }
+  .recipe .gicon { width: 44px; height: 44px; border-radius: 10px; font-size: 28px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .recipe .emo { font-size: 26px; vertical-align: middle; }
+  .recipe .what { font-size: 24px; font-weight: bold; color: #333; flex: 1; text-align: left; }
+  .recipe img { width: 44px; height: 44px; image-rendering: pixelated; border-radius: 6px; vertical-align: middle; }
+  .recipe .need { font-size: 20px; color: #555; white-space: nowrap; }
+  .recipe .need .no { color: #d32f2f; }
+  .recipe button.big { font-size: 24px; padding: 8px 20px; margin: 0; }
+  .recipe button.big:disabled { background: #aaa; box-shadow: 0 6px 0 #888; cursor: default; }
+  button.big:active { transform: translateY(4px); box-shadow: 0 2px 0 #2e7d32; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="pill" id="hearts">❤️❤️❤️❤️❤️</div>
+  <div class="pill" id="gems">💎 0</div>
+  <div class="pill" id="bones">🦴 0</div>
+  <div class="pill" id="leather" title="Leather" style="display:none">🟫 0</div>
+  <div class="pill" id="powder" title="Gunpowder" style="display:none">💥 0</div>
+  <div class="pill" id="diamonds" title="Diamonds" style="display:none">🔷 0</div>
+  <div class="pill" id="iron" title="Iron" style="display:none">🔩 0</div>
+  <div class="pill" id="flint" title="Flint" style="display:none">🪨 0</div>
+  <div class="pill" id="gear" title="Sword and armor" style="display:none"></div>
+  <div class="pill" id="clock" title="Time until night">☀️</div>
+  <div id="progress"><div class="track"></div><span>🌳</span><span>🏜️</span><span>❄️</span><span>🐉</span><div id="me">🧒</div></div>
+  <div class="pill" id="dragonBar">🐉 Grumpy: <span id="grump"></span></div>
+  <button class="pill btn" id="boomBtn" title="Exploding pickaxe on/off (P)" style="display:none">⛏️💥</button>
+  <button class="pill btn" id="craftBtn" title="Crafting (E)">🛠️</button>
+  <button class="pill btn" id="camBtn" title="Camera (C)">📷</button>
+  <button class="pill btn" id="mute" title="Sound (M)">🔊</button>
+</div>
+
+<div id="cross"></div>
+<div id="hotbar"></div>
+<div id="toast"></div>
+<div id="hurt"></div>
+<div id="portalFx"></div>
+<div id="paused">🖱️ Click to play!</div>
+
+<div id="touch">
+  <button class="tbtn" id="tUp">▲</button>
+  <button class="tbtn" id="tDown">▼</button>
+  <button class="tbtn" id="tLeft">◀</button>
+  <button class="tbtn" id="tRight">▶</button>
+  <button class="tbtn" id="tJump">⬆</button>
+  <button class="tbtn" id="tMode">⛏️</button>
+  <button class="tbtn" id="tGem">💎</button>
+</div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>⛏️ Elliot's Block World 3D 🐉</h1>
+    <p>Blocky Elliot is back, and now the world is <b>3D</b>! Walk through the <b>grassy land</b> 🌳,
+       the <b>sandy desert</b> 🏜️ and the <b>snowy land</b> ❄️ all the way to <b>Dragon Peak</b> 🌋.</p>
+    <p>Dig up shiny <b>💎 gems</b>, then throw them at the <b>Big Grumpy Dragon</b> to BOOP him!</p>
+    <p>Watch out for 🧟 zombies, 💀 skeletons, 🌿 Poof Bushes and the green <b>Creeper</b> 💚💥, who goes KA-BOOM!
+       They come out at <b>night</b> 🌙 and burn in the sun ☀️. Click a bad guy to make it go POOF. Give a 🐺 wolf a 🦴 bone and it'll be your friend!</p>
+    <p>You have <b>20 minutes</b> before night! Chop 🪵 oak logs, make <b>planks</b> and a <b>crafting table</b> 🛠️,
+       get 🐑 <b>wool</b> from sheep, and make a <b>bed</b> 🛏️ to sleep through the night!</p>
+    <p>🌀 Build a square of ⬛ <b>obsidian</b> and light it with 🔥 <b>flint and steel</b>: standing up, it goes to the <b>Nether</b>!
+       Lying flat on the ground, it zooms you to the <b>dragon</b> 🐉!</p>
+    <p>🔥 <b>Torches</b> light up dark caves, and you can sit on comfy 🛋️ <b>cushions</b>!</p>
+    <p id="howto"></p>
+    <button class="big" id="playBtn">▶ Play!</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="napScreen">
+  <div class="card">
+    <div style="font-size:90px">😴</div>
+    <h1>Elliot took a little nap!</h1>
+    <p>All rested! Let's go again! 💪</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="sleepScreen">
+  <div class="card">
+    <div style="font-size:90px">🛏️😴</div>
+    <h1>Zzz... Good night, Elliot!</h1>
+    <p>Sleeping through the night... no bad guys tonight! 🌙</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="craftScreen">
+  <div class="card">
+    <h1>🛠️ Crafting</h1>
+    <div id="recipes"></div>
+    <p id="craftNote"></p>
+    <button class="big blue" id="craftClose">✖ Close</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="winScreen">
+  <div class="card">
+    <div style="font-size:90px">🏆</div>
+    <h1>YOU DID IT, ELLIOT!</h1>
+    <p>You BOOPED the Big Grumpy Dragon! 🐉<br>Now he's not grumpy anymore... he's your <b>best friend!</b> 💜</p>
+    <button class="big" id="againBtn">🔄 Play Again</button>
+    <button class="big blue" id="keepBtn">🧱 Keep Building</button>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+// =====================================================================
+// SETTINGS (grown-ups: tweak these!)
+// =====================================================================
+const BW        = 40;    // how long each land is (blocks)
+const WY        = 44;    // how tall the world is
+const GROUND    = 20;    // normal ground height (lots of room underneath for caves!)
+const REACH     = 6;     // how far away (blocks) Elliot can dig / build / poof
+const WALK      = 5;     // walking speed (blocks per second)
+const JUMP      = 9.5;   // jump power
+const HOP       = 8.6;   // little automatic hop up 1-block steps
+const TURN      = 2.6;   // how fast ◀ ▶ turn Elliot around (bigger = faster)
+const CLIMB     = 5;     // 🧗 Elliot climbs up any wall he walks into, this fast (so he can go anywhere!)
+const G         = 28;    // gravity
+const DRAGON_HP = 6;     // how many gem BOOPs to make the dragon happy
+const MAX_HEARTS = 10;   // Elliot's hearts
+const HEAL_EVERY = 4;    // seconds without getting hurt to get half a heart back
+// How many hearts each thing takes away (Elliot's choices!).
+// 'half' = half of the hearts you have right now, 'all' = all of them (then Elliot naps).
+const DAMAGE = {
+  cactus:   0.5,     // 🌵 prickly!
+  wolf:     0.5,     // 🐺 nip
+  zombie:   1,       // 🧟
+  bone:     1,       // 💀 skeleton's bone
+  bush:     1,       // 🌿 Poof Bush
+  fire:     3,       // 🐉 dragon fireball
+  lava:     1,       // 🔥 touching lava in the Nether
+  boomFar:  'half',  // 💚 Creeper KA-BOOM a little bit away
+  boomNear: 'all',   // 💚 Creeper KA-BOOM right next to Elliot
+};
+const START_ITEMS = { 2: 10 };   // start with 10 dirt blocks
+const CREEPER_FUSE = 1.6;        // seconds the Creeper hisses before KA-BOOM
+const BOOM_RADIUS  = 2.4;        // how big a hole the Creeper makes
+const DAY_SECONDS   = 20 * 60;   // daytime lasts 20 minutes
+const NIGHT_SECONDS = 3 * 60;    // night lasts 3 minutes (or sleep in a bed to skip it!)
+const START_SECONDS = 30;        // the game starts 30 seconds after sunrise
+const BADDIES_AFTER = 20;        // seconds after dark before the bad guys come out (time to get to bed!)
+const WOOL_REGROW   = 45;        // seconds for a sheep's wool to grow back
+// Who lives in each land: [grassy, desert, snowy]. One is picked at random each time a creature appears.
+const LIVES = {
+  day:   [['sheep', 'cow', 'chicken', 'sheep', 'wolf'], ['chicken', 'cow'], ['sheep', 'wolf', 'cow', 'chicken']],
+  night: [['zombie', 'creeper', 'bush', 'zombie'], ['zombie', 'skeleton', 'bush', 'creeper'], ['skeleton', 'zombie', 'creeper']],
+};
+const FRIENDS_NEARBY = 12;       // how many animals/wolves to keep around Elliot
+const BADDIES_NEARBY = 10;       // how many bad guys to keep around Elliot at night
+// ⚔️ Swords: how hard they hit. Bad guys have this many "bonks" of health: zombie 3, skeleton 3, Creeper 2, Poof Bush 2.
+const FIST_POWER = 1;
+const SWORDS = {
+  wood:    { power: 2, reach: 0, color: 0xb8864b, name: 'Wooden Sword' },
+  stone:   { power: 3, reach: 0, color: 0x9e9e9e, name: 'Stone Sword' },
+  diamond: { power: 5, reach: 2, color: 0x4ff0ff, name: 'Diamond Sword' },   // hits farther, and swooshes nearby bad guys too
+};
+// ⛏️💥 Exploding pickaxe: every dig is a little KA-BOOM that scoops up all the blocks around it
+const BOOM_PICK_RADIUS = 1.8;
+// 🛡️ Armor: how much of the hurt still gets through (0.5 = half, 0.25 = a quarter)
+const ARMOR = {
+  leather: { keep: 0.5,  color: 0x8b5a2b, name: 'Leather Armor' },
+  diamond: { keep: 0.25, color: 0x4ff0ff, name: 'Diamond Armor' },
+};
+const BURN_TIME  = 2.5;          // seconds a bad guy can stand in the sun before going POOF
+// What each bad guy drops when it goes POOF (from sunshine or a click)
+const LOOT = { zombie: ['leather'], skeleton: ['bone'], creeper: ['gunpowder', 'gunpowder'], bush: ['leaves'] };
+const BAD  = { zombie: true, skeleton: true, creeper: true, bush: true };   // wolves don't burn
+
+// =====================================================================
+// BLOCK TYPES
+// =====================================================================
+const AIR=0, GRASS=1, DIRT=2, STONE=3, WOOD=4, LEAVES=5, SAND=6, SANDSTONE=7, CACTUS=8,
+      SNOW=9, ICE=10, PINE=11, GEM=12, BEDROCK=13, WATER=14, CRYSTAL=15,
+      PLANKS=16, WOOL=17, TABLE=18, BED=19, DIAMOND=20,
+      OBSIDIAN=21, IRON=22, PORTAL=23, DPORTAL=24, NETHERRACK=25, GLOW=26, LAVA=27, TORCH=28, CUSHION=29,
+      FLINT_STEEL=100;   // not a block: a tool that sits in the hotbar
+// things you can walk through and see through
+const PASSABLE = new Uint8Array(256); [AIR, WATER, PORTAL, DPORTAL, LAVA].forEach(t => PASSABLE[t] = 1);
+// torches are little sticks: you walk through them and see past them (but can still click them)
+const NOBUMP = PASSABLE.slice(); NOBUMP[TORCH] = 1;
+const ITEM_ORDER = [DIRT, GRASS, STONE, WOOD, PLANKS, TABLE, BED, TORCH, CUSHION, FLINT_STEEL, OBSIDIAN, WOOL, LEAVES, SAND, SANDSTONE, CACTUS, SNOW, ICE, PINE, CRYSTAL, NETHERRACK, GLOW];
+const BLOCK_NAME = { [WOOD]: 'oak log', [PLANKS]: 'oak planks', [WOOL]: 'wool', [TABLE]: 'crafting table', [BED]: 'bed',
+  [OBSIDIAN]: 'obsidian', [NETHERRACK]: 'netherrack', [GLOW]: 'glow block', [FLINT_STEEL]: 'flint and steel',
+  [TORCH]: 'torch', [CUSHION]: 'cushion' };
+const BLOCK_COLOR = { [GRASS]:'#5cb85c', [DIRT]:'#8b5a2b', [STONE]:'#8d8d8d', [WOOD]:'#8b6234', [LEAVES]:'#3e9b3e',
+  [SAND]:'#f2d98a', [SANDSTONE]:'#e0c070', [CACTUS]:'#3aa845', [SNOW]:'#f4f8ff', [ICE]:'#a8dcf5', [PINE]:'#2f7a4a',
+  [GEM]:'#4ff0ff', [BEDROCK]:'#3a3a3a', [CRYSTAL]:'#7e5bd6', [PLANKS]:'#b8864b', [WOOL]:'#f4f4f4', [TABLE]:'#a0703c', [BED]:'#e53935', [DIAMOND]:'#9ff5ff',
+  [OBSIDIAN]:'#2a1b40', [IRON]:'#d8a47f', [NETHERRACK]:'#7a2323', [GLOW]:'#ffd54f', [TORCH]:'#ffb300', [CUSHION]:'#ff7ad9' };
+
+// =====================================================================
+// LITTLE HELPERS
+// =====================================================================
+const $ = id => document.getElementById(id);
+const rand  = (a, b) => a + Math.random() * (b - a);
+const irand = (a, b) => Math.floor(rand(a, b + 1));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function shade(hex, amt) { // lighten (+) or darken (-) a #rrggbb colour
+  const n = parseInt(hex.slice(1), 16);
+  const f = c => clamp(c + amt, 0, 255);
+  return '#' + ((1 << 24) + (f(n >> 16) << 16) + (f((n >> 8) & 255) << 8) + f(n & 255)).toString(16).slice(1);
+}
+function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+let toastTimer = 0;
+function toast(msg, secs = 2.5) { const t = $('toast'); t.innerHTML = msg; t.style.opacity = 1; toastTimer = secs; }
+let TOUCH = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+
+// =====================================================================
+// SOUND (made with code, no sound files)
+// =====================================================================
+let actx = null, muted = false;
+function initAudio() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+}
+function tone(freq, dur, type = 'sine', vol = 0.3, slideTo = null, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, freq, delay = 0) { // a "shhh" sound, used for hiss, poof and boom
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, len = Math.floor(actx.sampleRate * dur);
+  const buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f).connect(g).connect(actx.destination); s.start(t);
+}
+const sfx = {
+  dig:   () => { noise(0.12, 0.35, 900); tone(180, 0.1, 'square', 0.08, 90); },
+  place: () => tone(220, 0.1, 'square', 0.15, 330),
+  gem:   () => { tone(880, 0.1, 'sine', 0.25); tone(1320, 0.18, 'sine', 0.25, null, 0.08); },
+  jump:  () => tone(300, 0.15, 'sine', 0.12, 600),
+  plop:  () => { tone(260, 0.2, 'sine', 0.2, 150); noise(0.15, 0.1, 800); },
+  hurt:  () => tone(300, 0.25, 'sawtooth', 0.15, 120),
+  poof:  () => { noise(0.25, 0.3, 2000); tone(600, 0.2, 'sine', 0.15, 1200); },
+  woof:  () => { tone(320, 0.08, 'square', 0.18, 220); tone(300, 0.1, 'square', 0.18, 200, 0.14); },
+  bone:  () => tone(500, 0.08, 'triangle', 0.2, 700),
+  hiss:  () => noise(CREEPER_FUSE, 0.18, 5000),
+  boom:  () => { noise(0.9, 0.7, 400); tone(90, 0.6, 'sine', 0.5, 30); },
+  throw: () => tone(500, 0.2, 'triangle', 0.2, 1000),
+  boop:  () => { tone(200, 0.12, 'square', 0.25, 120); tone(900, 0.2, 'sine', 0.25, 400, 0.1); },
+  roar:  () => { tone(120, 0.7, 'sawtooth', 0.25, 70); noise(0.7, 0.2, 600); },
+  fire:  () => noise(0.35, 0.15, 1200),
+  win:   () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.3, null, i * 0.15)),
+  yawn:  () => tone(400, 0.8, 'sine', 0.2, 200),
+  sizzle:() => { noise(0.6, 0.25, 3000); tone(700, 0.4, 'sine', 0.1, 200); },
+  loot:  () => { tone(660, 0.08, 'triangle', 0.2); tone(990, 0.12, 'triangle', 0.2, null, 0.07); },
+  morning:() => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'sine', 0.2, null, i * 0.12)),
+  night: () => { tone(330, 0.5, 'sine', 0.15, 300); tone(330, 0.6, 'sine', 0.15, 280, 0.6); },
+};
+
+// =====================================================================
+// BLOCK PICTURES: every block face is a little 8x8 "pixel" picture, all
+// painted onto one canvas (the "atlas") that three.js uses as a texture.
+// =====================================================================
+const TILE = 16, ATLAS_COLS = 16;
+// tile numbers in the atlas
+const TL = { grassTop:0, grassSide:1, dirt:2, stone:3, woodSide:4, woodTop:5, leaves:6, sand:7, sandstone:8,
+  cactusSide:9, cactusTop:10, snowTop:11, snowSide:12, ice:13, gem:14, bedrock:15, crystal:16, pine:17, water:18,
+  planks:19, wool:20, tableTop:21, tableSide:22, bedTop:23, bedSide:24, diamond:25,
+  obsidian:26, ironOre:27, portal:28, dportal:29, netherrack:30, glow:31, lava:32, cushion:33, torch:34 };
+function tileFor(t, face) { // face: 0 +x, 1 -x, 2 top, 3 bottom, 4 +z, 5 -z
+  const top = face === 2, bot = face === 3;
+  switch (t) {
+    case GRASS: return top ? TL.grassTop : bot ? TL.dirt : TL.grassSide;
+    case SNOW:  return top ? TL.snowTop  : bot ? TL.dirt : TL.snowSide;
+    case WOOD:  return top || bot ? TL.woodTop : TL.woodSide;
+    case CACTUS:return top || bot ? TL.cactusTop : TL.cactusSide;
+    case DIRT: return TL.dirt; case STONE: return TL.stone; case LEAVES: return TL.leaves; case SAND: return TL.sand;
+    case SANDSTONE: return TL.sandstone; case ICE: return TL.ice; case GEM: return TL.gem; case BEDROCK: return TL.bedrock;
+    case CRYSTAL: return TL.crystal; case PINE: return TL.pine; case WATER: return TL.water;
+    case PLANKS: return TL.planks; case WOOL: return TL.wool; case DIAMOND: return TL.diamond;
+    case OBSIDIAN: return TL.obsidian; case IRON: return TL.ironOre; case PORTAL: return TL.portal; case DPORTAL: return TL.dportal;
+    case NETHERRACK: return TL.netherrack; case GLOW: return TL.glow; case LAVA: return TL.lava;
+    case CUSHION: return TL.cushion; case TORCH: return TL.torch;
+    case TABLE: return top ? TL.tableTop : bot ? TL.planks : TL.tableSide;
+    case BED:   return top ? TL.bedTop : bot ? TL.planks : TL.bedSide;
+  }
+  return TL.stone;
+}
+const atlas = document.createElement('canvas');
+atlas.width = TILE * ATLAS_COLS; atlas.height = TILE * 3;
+function paintAtlas() {
+  const g = atlas.getContext('2d');
+  for (const name in TL) {
+    const i = TL[name], ox = (i % ATLAS_COLS) * TILE, oy = Math.floor(i / ATLAS_COLS) * TILE, r = seeded(i * 977 + 13);
+    const px = (x, y, col) => { g.fillStyle = col; g.fillRect(ox + x * 2, oy + y * 2, 2, 2); };
+    const noisy = (base, amt) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(base, Math.round((r() - 0.5) * amt))); };
+    switch (name) {
+      case 'grassTop': noisy('#5cb85c', 34); break;
+      case 'grassSide': noisy('#8b5a2b', 30); for (let x = 0; x < 8; x++) { const d = 2 + (r() < 0.4 ? 1 : 0); for (let y = 0; y < d; y++) px(x, y, shade('#5cb85c', Math.round((r() - .5) * 30))); } break;
+      case 'snowTop': noisy('#f4f8ff', 14); break;
+      case 'snowSide': noisy('#8b5a2b', 30); for (let x = 0; x < 8; x++) { const d = 2 + (r() < 0.5 ? 1 : 0); for (let y = 0; y < d; y++) px(x, y, shade('#f4f8ff', -Math.round(r() * 18))); } break;
+      case 'dirt': noisy('#8b5a2b', 34); break;
+      case 'stone': noisy('#8d8d8d', 34); break;
+      case 'woodSide': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(x % 3 === 0 ? '#6e4a26' : '#8b6234', Math.round((r() - .5) * 18))); break;
+      case 'woodTop': noisy('#a87a44', 14); for (let k = 0; k < 8; k++) { px(k, 0, '#6e4a26'); px(k, 7, '#6e4a26'); px(0, k, '#6e4a26'); px(7, k, '#6e4a26'); } for (let k = 2; k < 6; k++) { px(k, 2, '#8b6234'); px(k, 5, '#8b6234'); px(2, k, '#8b6234'); px(5, k, '#8b6234'); } break;
+      case 'leaves': noisy('#3e9b3e', 50); break;
+      case 'pine': noisy('#2f7a4a', 40); for (let x = 0; x < 8; x++) if (r() < 0.5) px(x, 0, '#f4f8ff'); break;
+      case 'sand': noisy('#f2d98a', 24); break;
+      case 'sandstone': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, shade(y % 3 === 2 ? '#c9a95a' : '#e0c070', Math.round((r() - .5) * 14))); break;
+      case 'cactusSide': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, (x === 0 || x === 7) ? '#2c7d34' : x % 3 === 1 ? '#2f8f3a' : '#3aa845'); for (let k = 0; k < 4; k++) px(irand(1, 6), irand(0, 7), '#d9f5c0'); break;
+      case 'cactusTop': noisy('#3aa845', 20); for (let k = 2; k < 6; k++) for (let j = 2; j < 6; j++) px(k, j, '#5cc565'); break;
+      case 'ice': noisy('#a8dcf5', 16); for (let k = 0; k < 4; k++) px(k + 2, 5 - k, '#ffffff'); break;
+      case 'gem': noisy('#8d8d8d', 34); [[1,1,'#4ff0ff'],[2,1,'#4ff0ff'],[1,2,'#b8faff'],[5,2,'#ff7ad9'],[6,3,'#ff7ad9'],[5,3,'#ffd0f0'],[3,5,'#4ff0ff'],[3,6,'#4ff0ff'],[4,5,'#b8faff'],[6,6,'#ffe14f']].forEach(a => px(...a)); break;
+      case 'bedrock': noisy('#3a3a3a', 40); break;
+      case 'crystal': noisy('#7e5bd6', 40); for (let k = 0; k < 3; k++) px(irand(0, 7), irand(0, 7), '#d8c8ff'); break;
+      case 'water': noisy('#3a8ee6', 20); for (let k = 0; k < 3; k++) px(irand(0, 6), irand(0, 7), '#8cc8ff'); break;
+      case 'planks': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, y % 4 === 3 ? '#7a5230' : shade('#b8864b', Math.round((r() - .5) * 18))); px(2, 1, '#7a5230'); px(6, 5, '#7a5230'); break;
+      case 'wool': noisy('#f4f4f4', 14); break;
+      case 'obsidian': noisy('#1e1430', 16); for (let k = 0; k < 6; k++) px(irand(0, 7), irand(0, 7), '#5a3d8a'); break;
+      case 'ironOre': noisy('#8d8d8d', 34); [[1,1],[2,1],[5,2],[6,3],[2,5],[3,6],[6,6]].forEach(([x, y]) => px(x, y, '#d8a47f')); px(1, 2, '#b07a52'); px(5, 3, '#b07a52'); break;
+      case 'portal': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, ['#5a1fb0', '#8a3df0', '#b07cff', '#8a3df0'][(x + y + (r() < 0.3 ? 1 : 0)) % 4]); break;
+      case 'dportal': noisy('#0b2a3a', 20); for (let k = 0; k < 8; k++) px(irand(0, 7), irand(0, 7), k % 2 ? '#9ff5ff' : '#ffffff'); break;
+      case 'netherrack': noisy('#7a2323', 44); break;
+      case 'glow': noisy('#ffd54f', 30); for (let k = 0; k < 6; k++) px(irand(0, 7), irand(0, 7), '#fff3c4'); break;
+      case 'cushion': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)
+          px(x, y, (x === 0 || y === 0 || x === 7 || y === 7) ? '#e0559f' : shade('#ff7ad9', Math.round((r() - .5) * 16)));
+        [[1,1],[6,1],[1,6],[6,6]].forEach(([x, y]) => px(x, y, '#ffd0ec')); px(3, 3, '#c2185b'); px(4, 4, '#c2185b'); px(3, 4, '#e91e63'); px(4, 3, '#e91e63'); break;
+      case 'torch': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, '#3a2a1a');
+        for (let y = 3; y < 8; y++) { px(3, y, '#8b6234'); px(4, y, '#6e4a26'); }
+        px(3, 1, '#ffeb3b'); px(4, 1, '#ff9800'); px(3, 2, '#ff9800'); px(4, 2, '#ffeb3b'); px(3, 0, '#fff3c4'); break;
+      case 'lava': noisy('#ff6a00', 40); for (let k = 0; k < 6; k++) px(irand(0, 7), irand(0, 7), '#ffd000'); break;
+      case 'diamond': noisy('#8d8d8d', 34); [[1,1],[2,2],[1,2],[5,1],[6,2],[5,2],[2,5],[3,6],[3,5],[6,5],[5,6],[6,6]].forEach(([x, y], k) => px(x, y, k % 3 === 0 ? '#ffffff' : '#5ff3ff')); break;
+      case 'tableTop': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, (x === 0 || y === 0 || x === 7 || y === 7 || x === 4 || y === 4) ? '#6e4a26' : shade('#b8864b', Math.round((r() - .5) * 14))); break;
+      case 'tableSide': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, y === 0 ? '#6e4a26' : shade('#a0703c', Math.round((r() - .5) * 14)));
+        [[1,2],[1,3],[2,2],[2,3],[1,4],[1,5],[1,6]].forEach(([x, y]) => px(x, y, '#9e9e9e'));          // a hammer
+        [[5,2],[6,2],[5,3],[6,3],[5,4],[6,4],[5,5],[5,6]].forEach(([x, y]) => px(x, y, y > 4 ? '#6e4a26' : '#cfd8dc')); break;  // a saw
+      case 'bedTop': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, y < 3 ? shade('#ffffff', -Math.round(r() * 14)) : shade('#e53935', Math.round((r() - .5) * 20))); break;
+      case 'bedSide': for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, y < 4 ? shade('#e53935', Math.round((r() - .5) * 20)) : y === 7 || x === 0 || x === 7 ? '#6e4a26' : '#b8864b'); break;
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; g.strokeRect(ox + 0.5, oy + 0.5, TILE - 1, TILE - 1);
+  }
+}
+paintAtlas();
+// a little picture of each block for the hotbar
+function blockIcon(t) {
+  const c = document.createElement('canvas'); c.width = c.height = TILE;
+  const i = tileFor(t, 0);
+  c.getContext('2d').drawImage(atlas, (i % ATLAS_COLS) * TILE, Math.floor(i / ATLAS_COLS) * TILE, TILE, TILE, 0, 0, TILE, TILE);
+  return c.toDataURL();
+}
+const ICONS = {}; ITEM_ORDER.forEach(t => ICONS[t] = blockIcon(t));
+ICONS[FLINT_STEEL] = (() => {          // 🔥 a little picture for flint and steel
+  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+  g.fillStyle = '#5d4037'; g.fillRect(0, 0, 48, 48); g.font = '32px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('🔥', 24, 27); return c.toDataURL();
+})();
+
+// =====================================================================
+// THREE.JS SETUP
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 1.75));
+document.body.prepend(renderer.domElement);
+const canvas = renderer.domElement;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x87ceeb, 30, 62);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
+camera.rotation.order = 'YXZ';
+const hemi = new THREE.HemisphereLight(0xffffff, 0x667744, 0.75); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(30, 60, 20); scene.add(sun);
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+const atlasTex = new THREE.CanvasTexture(atlas);
+atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
+const worldMat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true });
+const waterMat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true, transparent: true, opacity: 0.65, depthWrite: false });
+const glowMat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true });     // lava and glow blocks: always bright
+const portalMat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+
+// =====================================================================
+// THE WORLD goes on forever, in every direction! It's cut into 16x16
+// "chunks". A chunk is made up the first time anything gets near it, and
+// remembered after that (so things you dig and build stay put).
+// x = along the journey (left → right on the progress bar), y = up, z = across.
+// Walking +x from the start: grassy land, sandy desert, then the snowy land with
+// Dragon Peak in it. After that the lands repeat forever, and you can walk
+// any other way too.
+// =====================================================================
+const CS = 16;                                    // chunk size
+const PEAK  = { x: BW * 2 + 26, z: 14, r: 18 };   // Dragon Peak: a big round purple plateau
+const SPAWN = { x: 3, z: 14 };                    // where Elliot starts
+const SEA = GROUND - 2;                           // low places fill up with water to here
+const DIAMOND_RATE = 0.02;                        // how many deep stone blocks are diamonds (0.02 = 2%)
+const IRON_RATE    = 0.04;                        // how many underground stone blocks are iron ore
+const OBSIDIAN_DEPTH = 6;                         // obsidian is found this close to the very bottom...
+const OBSIDIAN_RATE  = 0.1;                       // ...this often (0.1 = 1 in 10 blocks down there)
+const FLINT_CHANCE   = 0.12;                      // chance that digging stone also gives a piece of flint
+const TORCH_RADIUS   = 8;                         // how far a torch's light reaches (blocks)
+const PORTAL_WAIT    = 1.2;                       // seconds standing in a portal before WHOOSH
+const PORTAL_MAX     = 40;                        // biggest portal you can light (number of blocks inside)
+const LAVA_SEA       = 9;                         // in the Nether, low places are lava up to here
+const NETHER_BADDIES = 6;                         // bad guys around Elliot in the Nether
+const CAVE_TUNNELS = 0.004;                       // bigger = wider, more tunnels
+const CAVE_ROOMS   = 0.78;                        // smaller = more big caverns (0..1)
+const CAVE_DOORS   = 0.72;                        // smaller = more cave entrances from the surface (0..1)
+const WX = PEAK.x;                                // the progress bar goes from the start to Dragon Peak
+let seed = 1, p1 = 0, p2 = 0, p3 = 0, p4 = 0;
+let dim = 'over';                                 // which world Elliot is in: 'over' (home) or 'nether'
+let worlds = { over: new Map(), nether: new Map() };
+let chunks = worlds.over;                         // "cx,cz" → { data } for the world Elliot is in
+let fixed = new Map();                            // hand-placed blocks (pyramid, pillars…), by chunk
+const ckey = (cx, cz) => cx + ',' + cz;
+// a "random" number from 0 to 1 that is always the same for the same spot
+function hash(x, z, salt) {
+  let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(salt, 1442695041) + seed) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// which land is this? 0 grassy, 1 desert, 2 snowy, 3 Dragon Peak
+function biomeAt(x, z) {
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.r) return 3;
+  const w = x + Math.sin(z * 0.045 + p1) * 8 + Math.sin(z * 0.11 + p2) * 3;   // wavy borders
+  const band = Math.floor(w / BW);
+  return band < 0 ? 0 : band % 3;
+}
+// how high the ground is (gentle hills, so Elliot can always hop up them)
+function heightAt(x, z) {
+  let h = GROUND + 2.6 * (Math.sin(x * 0.13 + p1) * 0.6 + Math.sin(z * 0.21 + p2) * 0.5 +
+                          Math.sin((x + z) * 0.07 + p3) * 0.4 + Math.sin((x - z) * 0.05 + p4) * 0.5);
+  const d = Math.hypot(x - PEAK.x, z - PEAK.z);
+  if (d < PEAK.r + 6) h = GROUND + (h - GROUND) * clamp((d - PEAK.r) / 6, 0, 1);   // Dragon Peak is flat
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 6) h = Math.max(h, SEA + 1);         // dry land at the start
+  return Math.round(h);
+}
+// smooth wobbly numbers (0 to 1) that change gently in 3D, used to carve caves
+function noise3(x, y, z, salt) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const sm = t => t * t * (3 - 2 * t), u = sm(x - xi), v = sm(y - yi), w = sm(z - zi);
+  const c = (a, b, d) => hash(a, d, salt * 131 + b * 977);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(c(xi, yi, zi), c(xi + 1, yi, zi), u), L(c(xi, yi + 1, zi), c(xi + 1, yi + 1, zi), u), v),
+           L(L(c(xi, yi, zi + 1), c(xi + 1, yi, zi + 1), u), L(c(xi, yi + 1, zi + 1), c(xi + 1, yi + 1, zi + 1), u), v), w);
+}
+// 🕳️ is this spot hollowed out into a cave? (winding tunnels, plus big caverns down deep)
+function isCave(x, y, z, h) {
+  if (y < 2 || y > h) return false;
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.r + 8) return false;                 // Dragon Peak stays solid
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8 && y > h - 8) return false;          // solid ground at the start
+  if (y > h - 3 && noise3(x * 0.05, 0, z * 0.05, 9) < CAVE_DOORS) return false;      // a roof, except at cave entrances
+  const a = noise3(x * 0.07, y * 0.1, z * 0.07, 21) - 0.5, b = noise3(x * 0.07, y * 0.1, z * 0.07, 22) - 0.5;
+  if (a * a + b * b < CAVE_TUNNELS) return true;                                     // winding tunnels
+  return y < h - 7 && noise3(x * 0.045, y * 0.07, z * 0.045, 23) > CAVE_ROOMS;       // big caverns
+}
+function genChunk(cx, cz) {
+  if (dim === 'nether') return genNether(cx, cz);
+  const data = new Uint8Array(CS * CS * WY), x0 = cx * CS, z0 = cz * CS;
+  const put = (x, y, z, t, onlyAir) => {
+    const lx = x - x0, lz = z - z0;
+    if (lx < 0 || lx >= CS || lz < 0 || lz >= CS || y < 0 || y >= WY) return;
+    const i = (y * CS + lz) * CS + lx; if (onlyAir && data[i]) return; data[i] = t;
+  };
+  // 1) ground, stone, gems, diamonds and water
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
+    const x = x0 + lx, z = z0 + lz, b = biomeAt(x, z), h = heightAt(x, z), wet = h < SEA && b !== 3;
+    for (let y = 0; y <= h; y++) {
+      let t;
+      if (y === 0) t = BEDROCK;
+      else if (y === h) t = wet ? SAND : [GRASS, SAND, SNOW, CRYSTAL][b];
+      else if (y > h - 4) t = [DIRT, y > h - 2 ? SAND : SANDSTONE, DIRT, STONE][b];
+      else {
+        const r = hash(x * 31 + y, z, 7);
+        t = r < 0.012 ? GEM : (y <= h - 4 && r < 0.012 + DIAMOND_RATE) ? DIAMOND
+          : r < 0.012 + DIAMOND_RATE + IRON_RATE ? IRON : (y <= OBSIDIAN_DEPTH && r > 1 - OBSIDIAN_RATE) ? OBSIDIAN : STONE;
+      }
+      if (y > 0 && !wet && isCave(x, y, z, h)) t = AIR;                   // 🕳️ caves!
+      put(x, y, z, t);
+    }
+    if (wet) for (let y = h + 1; y <= SEA; y++) put(x, y, z, b === 2 && y === SEA ? ICE : WATER);
+    // sparkly gems poking out of the ground here and there
+    if (!wet && hash(x, z, 3) < (b === 3 ? 0.012 : 0.004)) put(x, h, z, GEM);
+  }
+  // 2) trees and cactus (look a little outside the chunk, because leaves stick out)
+  for (let x = x0 - 2; x < x0 + CS + 2; x++) for (let z = z0 - 2; z < z0 + CS + 2; z++) {
+    const b = biomeAt(x, z), h = heightAt(x, z), r = hash(x, z, 11);
+    if (h < SEA || b === 3 || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 4) continue;
+    if (r < 0.02 && isCave(x, h, z, h)) continue;                       // no trees floating over a cave entrance
+    if (b === 0 && r < 0.009) {                                          // oak tree
+      for (let y = h + 1; y <= h + 4; y++) put(x, y, z, WOOD);
+      for (let y = h + 4; y <= h + 6; y++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+        if ((y === h + 6 && edge) || (Math.abs(dx) === 2 && Math.abs(dz) === 2)) continue;
+        put(x + dx, y, z + dz, LEAVES, true);
+      }
+    } else if (b === 1 && r < 0.012) {                                   // cactus
+      const tall = r < 0.006 ? 3 : 2;
+      for (let y = h + 1; y <= h + tall; y++) put(x, y, z, CACTUS);
+    } else if (b === 2 && r < 0.012) {                                   // pine tree
+      for (let y = h + 1; y <= h + 3; y++) put(x, y, z, WOOD);
+      [[4, 2], [5, 1], [6, 1], [7, 0]].forEach(([dy, w]) => {
+        for (let dx = -w; dx <= w; dx++) for (let dz = -w; dz <= w; dz++) put(x + dx, h + dy, z + dz, PINE, true);
+      });
+    }
+  }
+  // 3) hand-placed things (the pyramid, Dragon Peak's pillars...)
+  (fixed.get(ckey(cx, cz)) || []).forEach(([x, y, z, t]) => put(x, y, z, t));
+  return { data };
+}
+// 🔥 THE NETHER: a hot red world of twisty caves, lava lakes and glowing blocks.
+// Bedrock floor and ceiling, no sun, and the bad guys are always out.
+function genNether(cx, cz) {
+  const data = new Uint8Array(CS * CS * WY), x0 = cx * CS, z0 = cz * CS;
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
+    const x = x0 + lx, z = z0 + lz;
+    for (let y = 0; y < WY; y++) {
+      let t;
+      if (y === 0 || y === WY - 1) t = BEDROCK;
+      else {
+        let d = noise3(x * 0.06, y * 0.09, z * 0.06, 41) + noise3(x * 0.15, y * 0.2, z * 0.15, 42) * 0.25;
+        if (y < 8) d += (8 - y) * 0.1;                 // thick floor
+        if (y > WY - 9) d += (y - (WY - 9)) * 0.1;     // thick ceiling
+        if (d > 0.72) {
+          const r = hash(x * 31 + y, z, 43);
+          t = r < 0.02 ? GEM : r < 0.05 ? DIAMOND : (y > WY - 14 && r < 0.14) ? GLOW : NETHERRACK;
+        } else t = y <= LAVA_SEA ? LAVA : AIR;
+      }
+      data[(y * CS + lz) * CS + lx] = t;
+    }
+  }
+  return { data };
+}
+function addFixed(x, y, z, t) {
+  const k = ckey(Math.floor(x / CS), Math.floor(z / CS));
+  if (!fixed.has(k)) fixed.set(k, []);
+  fixed.get(k).push([x, y, z, t]);
+}
+function makeWorld() {
+  seed = irand(1, 1e9); p1 = rand(0, 9); p2 = rand(0, 9); p3 = rand(0, 9); p4 = rand(0, 9);
+  torches = { over: new Map(), nether: new Map() }; clearTorchModels();
+  worlds = { over: new Map(), nether: new Map() }; dim = 'over'; chunks = worlds.over; fixed = new Map(); lastCx = lastCz = 1e9;
+  addFixed(SPAWN.x + 4, heightAt(SPAWN.x + 4, SPAWN.z + 2), SPAWN.z + 2, GEM);      // a gem right near the start
+  // a little sandstone pyramid in the desert, with a gem on top
+  const px = BW + 22, pz = 24, base = heightAt(px, pz);
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++)
+    for (let y = heightAt(px + dx, pz + dz) + 1; y <= base; y++) addFixed(px + dx, y, pz + dz, SANDSTONE);
+  for (let s = 0; s < 4; s++) for (let dx = -3 + s; dx <= 3 - s; dx++) for (let dz = -3 + s; dz <= 3 - s; dz++) addFixed(px + dx, base + 1 + s, pz + dz, SANDSTONE);
+  addFixed(px, base + 5, pz, GEM);
+  // crystal pillars around Dragon Peak
+  [[-12, -9], [-12, 9], [12, -9], [12, 9]].forEach(([dx, dz]) => { for (let y = GROUND + 1; y <= GROUND + 5; y++) addFixed(PEAK.x + dx, y, PEAK.z + dz, CRYSTAL); });
+}
+// 🔥 TORCHES: each world remembers where its torches are ("x,y,z" → [x, y, z]).
+// They light up the blocks around them (great in caves and at night).
+let torches = { over: new Map(), nether: new Map() };
+const torchModels = new Map();
+const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd54f }), flameMat2 = new THREE.MeshBasicMaterial({ color: 0xff8f00 });
+function torchModel(x, y, z) {
+  const g = new THREE.Group(); g.position.set(x + 0.5, y, z + 0.5);
+  box(g, 0.12, 0.5, 0.12, 0x8b6234, 0, 0.25, 0);
+  const f = new THREE.Mesh(bitGeo, flameMat2); f.scale.setScalar(0.2); f.position.y = 0.56; g.add(f);
+  const f2 = new THREE.Mesh(bitGeo, flameMat); f2.scale.setScalar(0.12); f2.position.y = 0.6; g.add(f2);
+  g.userData.flames = [f, f2]; scene.add(g); return g;
+}
+function clearTorchModels() { torchModels.forEach(g => scene.remove(g)); torchModels.clear(); }
+function showTorchModels() { clearTorchModels(); torches[dim].forEach(([x, y, z], k) => torchModels.set(k, torchModel(x, y, z))); }
+// redraw the chunks a torch shines on
+function relight(x, z) {
+  for (let dx = -TORCH_RADIUS; dx <= TORCH_RADIUS; dx += CS / 2) for (let dz = -TORCH_RADIUS; dz <= TORCH_RADIUS; dz += CS / 2) markDirty(x + dx, z + dz);
+  markDirty(x + TORCH_RADIUS, z + TORCH_RADIUS); markDirty(x - TORCH_RADIUS, z - TORCH_RADIUS);
+  markDirty(x + TORCH_RADIUS, z - TORCH_RADIUS); markDirty(x - TORCH_RADIUS, z + TORCH_RADIUS);
+  flushDirty();
+}
+function addTorch(x, y, z) { const k = x + ',' + y + ',' + z; torches[dim].set(k, [x, y, z]); torchModels.set(k, torchModel(x, y, z)); relight(x, z); }
+function removeTorch(x, y, z) {
+  const k = x + ',' + y + ',' + z; torches[dim].delete(k);
+  const g = torchModels.get(k); if (g) { scene.remove(g); torchModels.delete(k); }
+  relight(x, z);
+}
+function flickerTorches(time) {
+  torchModels.forEach((g, k) => { const s = 0.85 + Math.sin(time * 13 + g.position.x * 3 + g.position.z) * 0.15; g.userData.flames[0].scale.setScalar(0.2 * s); });
+}
+let lastCx = 1e9, lastCz = 1e9, lastC = null;
+function chunkAt(cx, cz) {
+  if (cx === lastCx && cz === lastCz) return lastC;
+  const k = ckey(cx, cz); let c = chunks.get(k);
+  if (!c) { c = genChunk(cx, cz); chunks.set(k, c); }
+  lastCx = cx; lastCz = cz; lastC = c; return c;
+}
+function get(x, y, z) {
+  if (y < 0 || y >= WY) return AIR;
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  return chunkAt(cx, cz).data[(y * CS + z - cz * CS) * CS + x - cx * CS];
+}
+function set(x, y, z, t) {
+  if (y < 0 || y >= WY) return;
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  chunkAt(cx, cz).data[(y * CS + z - cz * CS) * CS + x - cx * CS] = t;
+}
+const inside = (x, y, z) => y >= 0 && y < WY;
+// solid = you bump into it
+function solid(x, y, z) {
+  if (y < 0) return true;
+  if (y >= WY) return false;
+  return !NOBUMP[get(x, y, z)];
+}
+function topY(x, z) { for (let y = WY - 1; y >= 0; y--) if (solid(x, y, z)) return y; return 0; }
+
+// ---------- turning chunks into 3D shapes (only the ones near Elliot) ----------
+const RENDER = TOUCH ? 3 : 4;                     // how many chunks away you can see
+scene.fog.far = RENDER * CS - 2; scene.fog.near = scene.fog.far * 0.5;
+const meshes = new Map();                         // "cx,cz" → { cx, cz, solid, water }
+// each face: its direction, its 4 corners (counter-clockwise from outside), and how bright it is
+const FACES = [
+  { n: [ 1, 0, 0], c: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], light: 0.78 },
+  { n: [-1, 0, 0], c: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], light: 0.78 },
+  { n: [ 0, 1, 0], c: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], light: 1.0  },
+  { n: [ 0,-1, 0], c: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], light: 0.55 },
+  { n: [ 0, 0, 1], c: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], light: 0.9  },
+  { n: [ 0, 0,-1], c: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], light: 0.9  },
+];
+function buildChunk(cx, cz) {
+  const S = { pos: [], uv: [], col: [], ind: [] }, Wt = { pos: [], uv: [], col: [], ind: [] };
+  const Gl = { pos: [], uv: [], col: [], ind: [] }, Pt = { pos: [], uv: [], col: [], ind: [] };   // glowing things, portals
+  const eps = 0.02;
+  const ground = {};                              // how high the ground is in each column (for cave darkness)
+  const lights = [];                              // torches close enough to shine on this chunk
+  torches[dim].forEach(p => { if (p[0] >= cx * CS - TORCH_RADIUS && p[0] < (cx + 1) * CS + TORCH_RADIUS && p[2] >= cz * CS - TORCH_RADIUS && p[2] < (cz + 1) * CS + TORCH_RADIUS) lights.push(p); });
+  const addFace = (A, x, y, z, f, tile, topDrop) => {
+    const F = FACES[f], base = A.pos.length / 3;
+    const k = x + ',' + z, gh = ground[k] ?? (ground[k] = heightAt(x, z));
+    const dark = dim === 'nether' || A === Gl || A === Pt ? 1 : y < gh - 2 ? clamp(0.75 - (gh - 2 - y) * 0.04, 0.42, 0.75) : 1;   // deeper = darker
+    const u0 = ((tile % ATLAS_COLS) * TILE + eps) / atlas.width, u1 = ((tile % ATLAS_COLS + 1) * TILE - eps) / atlas.width;
+    const row = Math.floor(tile / ATLAS_COLS), vt = 1 - (row * TILE + eps) / atlas.height, vb = 1 - ((row + 1) * TILE - eps) / atlas.height;
+    const uvs = [[u0, vb], [u1, vb], [u1, vt], [u0, vt]];
+    F.c.forEach((c, k) => {
+      A.pos.push(x + c[0], y + c[1] - (c[1] === 1 ? topDrop : 0), z + c[2]);
+      A.uv.push(...uvs[k]);
+      // 🔥 warm torch light (brightest right next to the torch)
+      let tl = 0;
+      if (lights.length && A !== Gl && A !== Pt) {
+        const fx = x + 0.5 + F.n[0] * 0.6, fy = y + 0.5 + F.n[1] * 0.6, fz = z + 0.5 + F.n[2] * 0.6;
+        for (const p of lights) tl = Math.max(tl, 1 - Math.hypot(fx - p[0] - 0.5, fy - p[1] - 0.4, fz - p[2] - 0.5) / TORCH_RADIUS);
+      }
+      const L = F.light * Math.max(dark, 0.55 + 0.7 * tl);
+      if (tl > 0) A.col.push(L * 1.08, L, L * 0.82); else A.col.push(L, L, L);
+    });
+    A.ind.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  for (let x = cx * CS; x < (cx + 1) * CS; x++)
+    for (let z = cz * CS; z < (cz + 1) * CS; z++)
+      for (let y = 0; y < WY; y++) {
+        const t = get(x, y, z); if (!t || t === TORCH) continue;   // (torches are drawn as little sticks instead)
+        for (let f = 0; f < 6; f++) {
+          const n = FACES[f].n, ny = y + n[1];
+          if (ny < 0) continue;
+          const nb = get(x + n[0], ny, z + n[2]);
+          if (t === WATER) { if (nb === AIR) addFace(Wt, x, y, z, f, TL.water, get(x, y + 1, z) === AIR ? 0.12 : 0); }
+          else if (t === PORTAL || t === DPORTAL) { if (nb !== t && nb !== OBSIDIAN) addFace(Pt, x, y, z, f, tileFor(t, f), 0); }
+          else if (t === LAVA) { if (nb === AIR) addFace(Gl, x, y, z, f, TL.lava, get(x, y + 1, z) === AIR ? 0.12 : 0); }
+          else if (NOBUMP[nb]) addFace(t === GLOW ? Gl : S, x, y, z, f, tileFor(t, f), 0);
+        }
+      }
+  const make = (A, mat) => {
+    if (!A.ind.length) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3));
+    geo.setIndex(A.ind);
+    const m = new THREE.Mesh(geo, mat); if (mat === waterMat || mat === portalMat) m.renderOrder = 1;
+    scene.add(m); return m;
+  };
+  const k = ckey(cx, cz);
+  if (meshes.has(k)) removeMeshes(meshes.get(k));
+  meshes.set(k, { cx, cz, solid: make(S, worldMat), water: make(Wt, waterMat), glow: make(Gl, glowMat), portal: make(Pt, portalMat) });
+}
+function removeMeshes(m) { [m.solid, m.water, m.glow, m.portal].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } }); }
+function clearMeshes() { meshes.forEach(removeMeshes); meshes.clear(); }
+// make shapes for nearby chunks (a couple per frame, closest first) and forget far-away shapes
+function updateChunks(all = false) {
+  const pcx = Math.floor(player.x / CS), pcz = Math.floor(player.z / CS), want = [];
+  for (let dx = -RENDER; dx <= RENDER; dx++) for (let dz = -RENDER; dz <= RENDER; dz++) {
+    if (dx * dx + dz * dz > (RENDER + 0.5) ** 2) continue;
+    if (!meshes.has(ckey(pcx + dx, pcz + dz))) want.push([dx * dx + dz * dz, pcx + dx, pcz + dz]);
+  }
+  want.sort((a, b) => a[0] - b[0]);
+  want.slice(0, all ? want.length : 2).forEach(([, cx, cz]) => buildChunk(cx, cz));
+  for (const [k, m] of meshes) if (Math.hypot(m.cx - pcx, m.cz - pcz) > RENDER + 1.5) { removeMeshes(m); meshes.delete(k); }
+}
+// after a block changes, redraw its chunk (and the next one if it's on the edge)
+const dirty = new Set();
+function markDirty(x, z) {
+  [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => dirty.add(ckey(Math.floor((x + dx) / CS), Math.floor((z + dz) / CS))));
+}
+function flushDirty() { dirty.forEach(k => { const m = meshes.get(k); if (m) buildChunk(m.cx, m.cz); }); dirty.clear(); }
+
+// ---------- fluffy clouds ----------
+const clouds = [];
+const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+function makeClouds() {
+  for (let i = 0; i < 16; i++) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(rand(5, 10), 1.2, rand(3, 6)), cloudMat);
+    c.position.set(rand(-70, 70), rand(GROUND + 15, GROUND + 20), rand(-70, 70)); scene.add(c); clouds.push(c);
+  }
+}
+
+// =====================================================================
+// BLOCKY 3D MODELS (made from boxes)
+// =====================================================================
+const matCache = {};
+const mat = c => matCache[c] || (matCache[c] = new THREE.MeshLambertMaterial({ color: c }));
+function box(parent, w, h, d, color, x, y, z, material) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material || mat(color));
+  m.position.set(x, y, z); parent.add(m); return m;
+}
+// a "pivot" is an empty group you can rotate, so arms and legs swing from the shoulder/hip
+function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+
+// Models all face -z ("forward"). Feet are at y = 0.
+function makeElliot() {
+  const g = new THREE.Group(), parts = {};
+  parts.legL = pivot(g, -0.13, 0.75, 0); box(parts.legL, 0.24, 0.75, 0.26, 0x2c5aa0, 0, -0.375, 0);
+  parts.legR = pivot(g,  0.13, 0.75, 0); box(parts.legR, 0.24, 0.75, 0.26, 0x2c5aa0, 0, -0.375, 0);
+  box(g, 0.52, 0.62, 0.3, 0x2ea0e8, 0, 1.06, 0);                 // blue shirt
+  parts.armL = pivot(g, -0.36, 1.33, 0); box(parts.armL, 0.2, 0.6, 0.22, 0x2ea0e8, 0, -0.22, 0); box(parts.armL, 0.2, 0.14, 0.22, 0xf1c27d, 0, -0.58, 0);
+  parts.armR = pivot(g,  0.36, 1.33, 0); box(parts.armR, 0.2, 0.6, 0.22, 0x2ea0e8, 0, -0.22, 0); box(parts.armR, 0.2, 0.14, 0.22, 0xf1c27d, 0, -0.58, 0);
+  const head = pivot(g, 0, 1.37, 0);
+  box(head, 0.46, 0.46, 0.46, 0xf1c27d, 0, 0.23, 0);             // face
+  box(head, 0.5, 0.14, 0.5, 0x6b3e1e, 0, 0.47, 0.01);            // brown hair
+  box(head, 0.5, 0.3, 0.12, 0x6b3e1e, 0, 0.34, 0.2);             // hair at the back
+  box(head, 0.08, 0.08, 0.02, 0x222222, -0.1, 0.27, -0.235);     // eyes
+  box(head, 0.08, 0.08, 0.02, 0x222222,  0.1, 0.27, -0.235);
+  box(head, 0.18, 0.04, 0.02, 0xc0504d, 0, 0.12, -0.235);        // smile
+  parts.head = head;
+  // ⚔️ a sword in his hand, and 🛡️ armor (hidden until he crafts them)
+  const sw = pivot(parts.armR, 0, -0.6, -0.05); sw.rotation.x = -Math.PI / 2;
+  parts.swordHandle = box(sw, 0.06, 0.22, 0.06, 0x6e4a26, 0, 0.02, 0);
+  parts.swordGuard = box(sw, 0.26, 0.05, 0.08, 0x6e4a26, 0, 0.14, 0);
+  parts.swordBlade = box(sw, 0.09, 0.62, 0.04, 0xffffff, 0, 0.47, 0, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  parts.sword = sw;
+  const pk = pivot(parts.armR, 0, -0.6, -0.05); pk.rotation.x = -Math.PI / 2;
+  box(pk, 0.07, 0.75, 0.07, 0x6e4a26, 0, 0.25, 0);                 // handle
+  box(pk, 0.62, 0.12, 0.12, 0x555555, 0, 0.6, 0);                  // pickaxe head
+  box(pk, 0.12, 0.14, 0.14, 0xff5722, -0.31, 0.58, 0); box(pk, 0.12, 0.14, 0.14, 0xff5722, 0.31, 0.58, 0);   // red boom tips
+  box(pk, 0.16, 0.16, 0.16, 0xffeb3b, 0, 0.6, 0);                  // yellow middle
+  parts.pick = pk;
+  const armorMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
+  parts.armorMat = armorMat;
+  parts.armor = [
+    box(head, 0.52, 0.2, 0.52, 0, 0, 0.5, 0, armorMat),                // helmet
+    box(g, 0.58, 0.66, 0.36, 0, 0, 1.06, 0, armorMat),                 // chestplate
+    box(parts.armL, 0.24, 0.3, 0.26, 0, 0, -0.08, 0, armorMat),        // shoulder pads
+    box(parts.armR, 0.24, 0.3, 0.26, 0, 0, -0.08, 0, armorMat),
+    box(parts.legL, 0.28, 0.4, 0.3, 0, 0, -0.2, 0, armorMat),          // leg guards
+    box(parts.legR, 0.28, 0.4, 0.3, 0, 0, -0.2, 0, armorMat),
+  ];
+  g.userData.parts = parts; return g;
+}
+
+function updateGearModel() {
+  if (!elliotModel) return;
+  const P = elliotModel.userData.parts;
+  P.sword.visible = !!sword && !boomOn;
+  P.pick.visible = boomPick && boomOn;
+  if (sword) P.swordBlade.material.color.setHex(SWORDS[sword].color);
+  P.armor.forEach(a => a.visible = !!armor);
+  if (armor) P.armorMat.color.setHex(ARMOR[armor].color);
+}
+function makeZombie() {
+  const g = new THREE.Group(), p = {};
+  p.legL = pivot(g, -0.13, 0.75, 0); box(p.legL, 0.24, 0.75, 0.26, 0x5a3e8a, 0, -0.375, 0);
+  p.legR = pivot(g,  0.13, 0.75, 0); box(p.legR, 0.24, 0.75, 0.26, 0x5a3e8a, 0, -0.375, 0);
+  box(g, 0.52, 0.62, 0.3, 0x2aa198, 0, 1.06, 0);
+  p.armL = pivot(g, -0.36, 1.3, 0); box(p.armL, 0.2, 0.2, 0.6, 0x6fae4f, 0, 0, -0.28);   // arms stuck out in front
+  p.armR = pivot(g,  0.36, 1.3, 0); box(p.armR, 0.2, 0.2, 0.6, 0x6fae4f, 0, 0, -0.28);
+  box(g, 0.46, 0.46, 0.46, 0x6fae4f, 0, 1.6, 0);
+  box(g, 0.1, 0.06, 0.02, 0x1d3d12, -0.1, 1.66, -0.235); box(g, 0.1, 0.06, 0.02, 0x1d3d12, 0.1, 1.66, -0.235);
+  box(g, 0.16, 0.06, 0.02, 0x1d3d12, 0, 1.5, -0.235);
+  g.userData.parts = p; return g;
+}
+function makeSkeleton() {
+  const g = new THREE.Group(), p = {}, bone = 0xe8e8e0;
+  p.legL = pivot(g, -0.12, 0.75, 0); box(p.legL, 0.12, 0.75, 0.12, bone, 0, -0.375, 0);
+  p.legR = pivot(g,  0.12, 0.75, 0); box(p.legR, 0.12, 0.75, 0.12, bone, 0, -0.375, 0);
+  box(g, 0.44, 0.6, 0.2, 0xd6d6cc, 0, 1.06, 0);
+  for (let i = 0; i < 3; i++) box(g, 0.48, 0.05, 0.22, 0x9a9a90, 0, 0.9 + i * 0.16, 0);    // ribs
+  p.armL = pivot(g, -0.3, 1.33, 0); box(p.armL, 0.12, 0.62, 0.12, bone, 0, -0.3, 0);
+  p.armR = pivot(g,  0.3, 1.33, 0); box(p.armR, 0.12, 0.62, 0.12, bone, 0, -0.3, 0);
+  box(g, 0.44, 0.44, 0.44, bone, 0, 1.6, 0);
+  box(g, 0.12, 0.12, 0.02, 0x222222, -0.1, 1.64, -0.225); box(g, 0.12, 0.12, 0.02, 0x222222, 0.1, 1.64, -0.225);
+  box(g, 0.24, 0.04, 0.02, 0x222222, 0, 1.48, -0.225);
+  g.userData.parts = p; return g;
+}
+function makeBush() {
+  const g = new THREE.Group(), body = pivot(g, 0, 0, 0);
+  [[0, 0.4, 0, 0.9], [-0.3, 0.3, 0.1, 0.55], [0.32, 0.32, 0.05, 0.55], [0, 0.78, 0, 0.55], [0.1, 0.3, 0.32, 0.5]].forEach(([x, y, z, s], i) =>
+    box(body, s, s, s, i % 2 ? 0x2f8f3a : 0x3e9b3e, x, y, z));
+  box(body, 0.14, 0.14, 0.02, 0xffffff, -0.15, 0.5, -0.46); box(body, 0.14, 0.14, 0.02, 0xffffff, 0.15, 0.5, -0.46);
+  box(body, 0.07, 0.07, 0.02, 0x111111, -0.15, 0.48, -0.475); box(body, 0.07, 0.07, 0.02, 0x111111, 0.15, 0.48, -0.475);
+  g.userData.parts = { body }; return g;
+}
+function makeWolf() {
+  const g = new THREE.Group(), p = {}, fur = 0xb8b8b8;
+  box(g, 0.5, 0.45, 0.95, fur, 0, 0.55, 0.05);
+  p.head = pivot(g, 0, 0.75, -0.5);
+  box(p.head, 0.42, 0.4, 0.38, fur, 0, 0, -0.1); box(p.head, 0.22, 0.18, 0.22, 0xd8d8d8, 0, -0.08, -0.38);
+  box(p.head, 0.08, 0.08, 0.04, 0x111111, 0, -0.03, -0.5);
+  box(p.head, 0.1, 0.16, 0.08, fur, -0.13, 0.27, -0.05); box(p.head, 0.1, 0.16, 0.08, fur, 0.13, 0.27, -0.05);
+  box(p.head, 0.07, 0.07, 0.02, 0x222222, -0.1, 0.06, -0.3); box(p.head, 0.07, 0.07, 0.02, 0x222222, 0.1, 0.06, -0.3);
+  p.collar = box(g, 0.52, 0.1, 0.12, 0xe53935, 0, 0.72, -0.38); p.collar.visible = false;
+  p.tail = pivot(g, 0, 0.7, 0.5); box(p.tail, 0.12, 0.12, 0.5, fur, 0, 0, 0.22);
+  p.legs = [[-0.16, -0.3], [0.16, -0.3], [-0.16, 0.35], [0.16, 0.35]].map(([x, z]) => { const l = pivot(g, x, 0.35, z); box(l, 0.14, 0.35, 0.14, fur, 0, -0.175, 0); return l; });
+  g.userData.parts = p; return g;
+}
+// Elliot's own creature! The Creeper: a green leafy vine creature with a pink
+// flower on her head. She has her own materials so she can flash white.
+function makeCreeper() {
+  const g = new THREE.Group(), body = pivot(g, 0, 0, 0);
+  const green = new THREE.MeshLambertMaterial({ color: 0x4caf50 }), dark = new THREE.MeshLambertMaterial({ color: 0x2e7d32 });
+  box(body, 0.7, 0.9, 0.6, 0, 0, 0.75, 0, green);
+  [[-0.36, 0.9, -0.1], [0.36, 0.6, 0.1], [-0.2, 1.21, 0.15], [0.2, 0.45, -0.31], [0.25, 1.0, -0.31]].forEach(([x, y, z]) =>
+    box(body, 0.2, 0.2, 0.2, 0, x, y, z, dark));                    // leafy patches
+  const vines = [[-0.22, -0.18], [0.22, -0.18], [-0.22, 0.18], [0.22, 0.18]].map(([x, z]) => { const v = pivot(body, x, 0.32, z); box(v, 0.13, 0.32, 0.13, 0, 0, -0.16, 0, dark); return v; });
+  box(body, 0.16, 0.2, 0.02, 0xffffff, -0.15, 0.9, -0.305); box(body, 0.16, 0.2, 0.02, 0xffffff, 0.15, 0.9, -0.305);   // big eyes
+  box(body, 0.08, 0.1, 0.02, 0x111111, -0.15, 0.87, -0.315); box(body, 0.08, 0.1, 0.02, 0x111111, 0.15, 0.87, -0.315);
+  box(body, 0.06, 0.04, 0.02, 0x111111, -0.25, 1.02, -0.305); box(body, 0.06, 0.04, 0.02, 0x111111, 0.25, 1.02, -0.305); // eyelashes
+  box(body, 0.14, 0.05, 0.02, 0x1b5e20, 0, 0.68, -0.305);         // little mouth
+  box(body, 0.08, 0.25, 0.08, 0x2e7d32, 0, 1.32, 0);              // stem
+  [[0.14, 0], [-0.14, 0], [0, 0.14], [0, -0.14]].forEach(([x, z]) => box(body, 0.14, 0.08, 0.14, 0xff7ad9, x, 1.47, z));  // flower
+  box(body, 0.12, 0.1, 0.12, 0xffe14f, 0, 1.49, 0);
+  g.userData.parts = { body, vines, mats: [green, dark] }; return g;
+}
+// 🐑 sheep: fluffy white wool (which you can snip off and it grows back)
+function makeSheep() {
+  const g = new THREE.Group(), skin = 0xe8c9a8;
+  box(g, 0.62, 0.5, 0.95, skin, 0, 0.8, 0.05);                                  // body under the wool
+  const wool = [box(g, 0.8, 0.66, 1.1, 0xf6f6f6, 0, 0.82, 0.05)];
+  const head = pivot(g, 0, 1.05, -0.55);
+  box(head, 0.4, 0.4, 0.42, skin, 0, 0, -0.12);
+  wool.push(box(head, 0.46, 0.16, 0.46, 0xf6f6f6, 0, 0.22, -0.1));
+  box(head, 0.07, 0.07, 0.02, 0x222222, -0.1, 0.05, -0.335); box(head, 0.07, 0.07, 0.02, 0x222222, 0.1, 0.05, -0.335);
+  box(head, 0.12, 0.05, 0.02, 0xd08a8a, 0, -0.1, -0.335);
+  const legs = [[-0.2, -0.3], [0.2, -0.3], [-0.2, 0.38], [0.2, 0.38]].map(([x, z]) => { const l = pivot(g, x, 0.5, z); box(l, 0.15, 0.5, 0.15, skin, 0, -0.25, 0); return l; });
+  g.userData.parts = { wool, legs }; return g;
+}
+// 🐄 cow: white with black spots
+function makeCow() {
+  const g = new THREE.Group();
+  box(g, 0.85, 0.7, 1.25, 0xffffff, 0, 1.0, 0.05);
+  [[0.43, 1.1, -0.2, 0.02, 0.35, 0.4], [-0.43, 0.95, 0.25, 0.02, 0.3, 0.45], [0.1, 1.36, 0.3, 0.4, 0.02, 0.35]].forEach(([x, y, z, w, h, d]) => box(g, w, h, d, 0x222222, x, y, z));
+  const head = pivot(g, 0, 1.2, -0.72);
+  box(head, 0.5, 0.5, 0.42, 0xffffff, 0, 0, -0.05);
+  box(head, 0.36, 0.22, 0.12, 0xf3a6b5, 0, -0.14, -0.3);                         // pink nose
+  box(head, 0.07, 0.07, 0.02, 0x222222, -0.13, 0.1, -0.265); box(head, 0.07, 0.07, 0.02, 0x222222, 0.13, 0.1, -0.265);
+  box(head, 0.08, 0.16, 0.08, 0xf0e0c0, -0.22, 0.3, 0); box(head, 0.08, 0.16, 0.08, 0xf0e0c0, 0.22, 0.3, 0);   // horns
+  const legs = [[-0.28, -0.4], [0.28, -0.4], [-0.28, 0.48], [0.28, 0.48]].map(([x, z]) => { const l = pivot(g, x, 0.65, z); box(l, 0.2, 0.65, 0.2, 0xffffff, 0, -0.32, 0); box(l, 0.21, 0.1, 0.21, 0x444444, 0, -0.6, 0); return l; });
+  g.userData.parts = { legs }; return g;
+}
+// 🐔 chicken: little white bird with a red comb
+function makeChicken() {
+  const g = new THREE.Group();
+  box(g, 0.36, 0.34, 0.5, 0xffffff, 0, 0.45, 0.04);
+  box(g, 0.26, 0.32, 0.24, 0xffffff, 0, 0.72, -0.2);
+  box(g, 0.14, 0.08, 0.12, 0xffb300, 0, 0.7, -0.38);                             // beak
+  box(g, 0.08, 0.1, 0.12, 0xe53935, 0, 0.64, -0.33);                             // wattle
+  box(g, 0.06, 0.1, 0.16, 0xe53935, 0, 0.92, -0.2);                              // comb
+  box(g, 0.05, 0.05, 0.02, 0x222222, -0.08, 0.78, -0.325); box(g, 0.05, 0.05, 0.02, 0x222222, 0.08, 0.78, -0.325);
+  const wings = [-1, 1].map(sd => { const w = pivot(g, sd * 0.19, 0.55, 0.04); box(w, 0.05, 0.24, 0.36, 0xf0f0f0, sd * 0.02, -0.1, 0); return w; });
+  const legs = [-0.08, 0.08].map(x => { const l = pivot(g, x, 0.28, 0.04); box(l, 0.05, 0.28, 0.05, 0xffb300, 0, -0.14, 0); return l; });
+  g.userData.parts = { legs, wings }; return g;
+}
+function makeDragon() {
+  const g = new THREE.Group(), p = {};
+  const bodyM = new THREE.MeshLambertMaterial({ color: 0x8a5ad8 }), bellyM = new THREE.MeshLambertMaterial({ color: 0xc8a8ff });
+  p.mats = [bodyM, bellyM];
+  box(g, 2.4, 1.8, 4.2, 0, 0, 0, 0, bodyM);
+  box(g, 1.8, 0.3, 3.4, 0, 0, -0.85, 0, bellyM);
+  for (let i = 0; i < 4; i++) box(g, 0.3, 0.4, 0.4, 0xffd54f, 0, 1.05, -1.3 + i * 0.9);   // spikes on his back
+  box(g, 1, 1, 1.6, 0, 0, 0.9, -2.4, bodyM);
+  const head = pivot(g, 0, 1.5, -3.4); p.head = head;
+  box(head, 1.6, 1.3, 1.8, 0, 0, 0, 0, bodyM);
+  box(head, 1.2, 0.8, 1, 0, 0, -0.2, -1.3, bodyM);
+  box(head, 0.18, 0.12, 0.05, 0x3a1f6b, -0.3, 0, -1.82); box(head, 0.18, 0.12, 0.05, 0x3a1f6b, 0.3, 0, -1.82);  // nostrils
+  box(head, 0.36, 0.36, 0.08, 0xffeb3b, -0.45, 0.25, -0.92); box(head, 0.36, 0.36, 0.08, 0xffeb3b, 0.45, 0.25, -0.92);
+  box(head, 0.14, 0.24, 0.06, 0x111111, -0.45, 0.22, -0.97); box(head, 0.14, 0.24, 0.06, 0x111111, 0.45, 0.22, -0.97);
+  p.brows = [box(head, 0.55, 0.12, 0.1, 0x3a1f6b, -0.45, 0.55, -0.93), box(head, 0.55, 0.12, 0.1, 0x3a1f6b, 0.45, 0.55, -0.93)];
+  p.brows[0].rotation.z = -0.4; p.brows[1].rotation.z = 0.4;      // grumpy eyebrows!
+  p.smile = box(head, 0.7, 0.1, 0.06, 0xff4f8a, 0, -0.45, -1.82); p.smile.visible = false;
+  box(head, 0.25, 0.7, 0.25, 0xffd54f, -0.5, 0.9, 0.3); box(head, 0.25, 0.7, 0.25, 0xffd54f, 0.5, 0.9, 0.3);   // horns
+  p.wingL = pivot(g, -1.2, 0.6, -0.2); box(p.wingL, 3.6, 0.15, 2.6, 0, -1.8, 0, 0, bellyM);
+  p.wingR = pivot(g,  1.2, 0.6, -0.2); box(p.wingR, 3.6, 0.15, 2.6, 0,  1.8, 0, 0, bellyM);
+  p.tail = pivot(g, 0, -0.1, 2.1);
+  box(p.tail, 0.9, 0.8, 2, 0, 0, 0, 0.9, bodyM); box(p.tail, 0.6, 0.5, 1.8, 0, 0, -0.1, 2.6, bodyM); box(p.tail, 0.5, 0.6, 0.5, 0xffd54f, 0, 0, 3.6);
+  [[-0.8, -1.3], [0.8, -1.3], [-0.8, 1.3], [0.8, 1.3]].forEach(([x, z]) => box(g, 0.5, 0.8, 0.5, 0, x, -1.2, z, bodyM));
+  g.userData.parts = p; return g;
+}
+
+// =====================================================================
+// SPARKLES, POOFS AND CONFETTI (little flying cubes)
+// =====================================================================
+const bits = [];
+const bitGeo = new THREE.BoxGeometry(1, 1, 1);
+const bitMats = {};
+function burst(x, y, z, colors, n = 12, speed = 4, size = 0.18, life = 0.8, grav = 12) {
+  for (let i = 0; i < n; i++) {
+    if (bits.length > 500) break;
+    const c = colors[i % colors.length];
+    const m = new THREE.Mesh(bitGeo, bitMats[c] || (bitMats[c] = new THREE.MeshBasicMaterial({ color: c })));
+    m.position.set(x, y, z); m.scale.setScalar(size * rand(0.7, 1.3)); scene.add(m);
+    bits.push({ m, vx: rand(-1, 1) * speed, vy: rand(0.3, 1.4) * speed, vz: rand(-1, 1) * speed, life: life * rand(0.7, 1.3), grav });
+  }
+}
+function updateBits(dt) {
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const b = bits[i]; b.life -= dt; b.vy -= b.grav * dt;
+    b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
+    b.m.rotation.x += dt * 5; b.m.rotation.y += dt * 4;
+    if (b.life < 0.25) b.m.scale.multiplyScalar(0.85);
+    if (b.life <= 0) { scene.remove(b.m); bits.splice(i, 1); }
+  }
+}
+const POOF = ['#ffffff', '#eeeeee', '#ffe0f5', '#e0f7ff'];
+const CONFETTI = ['#ff4f8a', '#ffeb3b', '#4caf50', '#2196f3', '#ff9800', '#9c27b0', '#4ff0ff'];
+
+// =====================================================================
+// GAME STATE
+// =====================================================================
+let player, elliotModel, items, selected, gems, bones, hearts, healTimer, hurtCool, started = false, won = false, napping = false;
+let thirdPerson = true, camDist = 4, mode = 'dig';
+let mobs = [], shots = [], boneShots = [], pickups = [], fireballs = [], dragon = null;
+let boomPick = false, boomOn = false, boomCool = 0;
+let sitting = null;          // the cushion Elliot is sitting on, or null
+let iron = 0, flint = 0, portalTime = 0, portalCool = 0, netherHome = null, overReturn = null;
+let diamonds = 0, sword = null, armor = null, swingT = 0, baddiesOut = false, spawnTimer = 0;
+let leather = 0, gunpowder = 0, clock = START_SECONDS, baddieTimer = -1, bedSpot = null, sleeping = false, craftOpen = false, craftAtTable = false;
+const keys = {};
+let yaw = -Math.PI / 2, pitch = -0.15;   // which way Elliot is looking (starts facing along the journey)
+
+function newGame() {
+  // clear old things out of the 3D scene
+  [...mobs.map(m => m.group), ...shots.map(s => s.m), ...boneShots.map(s => s.m), ...pickups.map(s => s.m), ...fireballs.map(s => s.m)]
+    .forEach(o => scene.remove(o));
+  if (dragon) scene.remove(dragon.group);
+  makeWorld(); clearMeshes();
+  player = { x: SPAWN.x + 0.5, y: 0, z: SPAWN.z + 0.5, vy: 0, hw: 0.3, h: 1.7, onGround: false, kx: 0, kz: 0, walk: 0, climber: true };
+  player.y = topY(SPAWN.x, SPAWN.z) + 1;
+  updateChunks(true);
+  if (!elliotModel) { elliotModel = makeElliot(); scene.add(elliotModel); }
+  sitting = null; diamonds = 0; sword = null; armor = null; boomPick = false; boomOn = false; iron = 0; flint = 0; netherHome = null; overReturn = null; portalCool = 0; baddiesOut = false; spawnTimer = 0; updateGearModel();
+  items = { ...START_ITEMS }; selected = DIRT; gems = 0; bones = 0; leather = 0; gunpowder = 0; clock = START_SECONDS; baddieTimer = -1; bedSpot = null; hearts = MAX_HEARTS;
+  healTimer = 0; hurtCool = 0; won = false; yaw = -Math.PI / 2; pitch = -0.15;
+  shots = []; boneShots = []; pickups = []; fireballs = [];
+  spawnMobs(); makeDragonActor();
+  updateHud(); drawHotbar();
+}
+
+// =====================================================================
+// MOVING AND BUMPING (shared by Elliot and all the creatures)
+// A "body" has x, z (centre of its feet), y (bottom of its feet), hw (half
+// its width) and h (its height).
+// =====================================================================
+function bumps(b, x, y, z) {
+  const x0 = Math.floor(x - b.hw), x1 = Math.floor(x + b.hw - 1e-4);
+  const y0 = Math.floor(y), y1 = Math.floor(y + b.h - 1e-4);
+  const z0 = Math.floor(z - b.hw), z1 = Math.floor(z + b.hw - 1e-4);
+  for (let X = x0; X <= x1; X++) for (let Y = y0; Y <= y1; Y++) for (let Z = z0; Z <= z1; Z++) if (solid(X, Y, Z)) return true;
+  return false;
+}
+const isWater = (x, y, z) => { const t = get(Math.floor(x), Math.floor(y), Math.floor(z)); return t === WATER || t === LAVA; };   // (you can swim out of lava too)
+// mx, mz = how fast the body wants to walk. Returns true if it bumped a wall.
+function moveBody(b, dt, mx, mz, wantUp = false) {
+  const steps = Math.ceil(dt / 0.016), h = dt / steps;
+  let blocked = false;
+  for (let s = 0; s < steps; s++) {
+    const wet = isWater(b.x, b.y + 0.4, b.z);
+    b.vy -= (wet ? G * 0.3 : G) * h;
+    if (wet) { b.vy = Math.max(b.vy, -3); if (wantUp) b.vy = Math.min(b.vy + 30 * h, 4); }
+    b.vy = Math.max(b.vy, -25);
+    const k = Math.pow(0.03, h); b.kx = (b.kx || 0) * k; b.kz = (b.kz || 0) * k;
+    const vx = (wet ? mx * 0.6 : mx) + b.kx, vz = (wet ? mz * 0.6 : mz) + b.kz;
+    let hit = false;
+    const nx = b.x + vx * h; if (bumps(b, nx, b.y, b.z)) hit = true; else b.x = nx;
+    const nz = b.z + vz * h; if (bumps(b, b.x, b.y, nz)) hit = true; else b.z = nz;
+    if (hit) {
+      blocked = true;
+      // little automatic hop up a 1-block step (only if there's room up there)
+      if ((b.onGround || wet) && (mx || mz) && !bumps(b, b.x + vx * h * 3, b.y + 1.05, b.z + vz * h * 3) && b.vy <= 0) b.vy = wet ? 6 : HOP;
+      // 🧗 a taller wall (a cliff, a tree, out of a deep hole)? Elliot climbs right up it!
+      else if (b.climber && (mx || mz) && b.vy < CLIMB) { b.vy = CLIMB; }
+    }
+    const ny = b.y + b.vy * h;
+    if (bumps(b, b.x, ny, b.z)) {
+      if (b.vy < 0) { const snap = Math.floor(ny) + 1; if (!bumps(b, b.x, snap, b.z)) b.y = snap; b.onGround = true; }
+      else b.y = Math.floor(ny + b.h) - b.h - 0.001;
+      b.vy = 0;
+    } else { b.y = ny; b.onGround = false; }
+  }
+  // stuck inside a block (a block appeared on top of us)? pop up out of it
+  if (bumps(b, b.x, b.y, b.z)) { for (let up = 1; up < WY; up++) if (!bumps(b, b.x, b.y + up, b.z)) { b.y = Math.floor(b.y + up); break; } }
+  return blocked;
+}
+// returns the middle of a block of this type that Elliot is touching, or null
+function touching(type, extra = 0.12) {
+  const p = player, r = p.hw + extra;
+  for (let X = Math.floor(p.x - r); X <= Math.floor(p.x + r); X++)
+    for (let Y = Math.floor(p.y); Y <= Math.floor(p.y + p.h); Y++)
+      for (let Z = Math.floor(p.z - r); Z <= Math.floor(p.z + r); Z++)
+        if (get(X, Y, Z) === type) return { x: X + 0.5, z: Z + 0.5 };
+  return null;
+}
+const touchingCactus = () => touching(CACTUS);
+const eye = () => new THREE.Vector3(player.x, player.y + 1.55, player.z);
+const lookDir = () => new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+
+function updatePlayer(dt) {
+  let f = 0, s = 0;
+  if (keys.KeyW || keys.ArrowUp) f += 1;
+  if (keys.KeyS || keys.ArrowDown) f -= 1;
+  // ◀ ▶ turn Elliot (and the camera) around, so he always looks where he's going
+  if (keys.KeyA || keys.ArrowLeft) yaw += TURN * dt;
+  if (keys.KeyD || keys.ArrowRight) yaw -= TURN * dt;
+  // 🛋️ sitting on a cushion: walk or jump to stand up
+  if (sitting && (f || keys.Space || get(sitting.x, sitting.y, sitting.z) !== CUSHION)) { sitting = null; f = 0; }
+  if (sitting) {
+    player.x = sitting.x + 0.5; player.y = sitting.y + 1; player.z = sitting.z + 0.5; player.vy = 0; player.kx = player.kz = 0;
+    const P = elliotModel.userData.parts;
+    P.legL.rotation.x = P.legR.rotation.x = Math.PI / 2;           // legs out in front
+    P.armL.rotation.x = P.armR.rotation.x = 0.3;                   // hands resting
+    elliotModel.position.set(player.x, player.y - 0.62, player.z);  // bottom on the cushion
+    elliotModel.rotation.y = yaw; elliotModel.visible = thirdPerson;
+    hurtCool -= dt; healTimer += dt * 2;                            // resting gets hearts back twice as fast
+    if (healTimer > HEAL_EVERY && hearts < MAX_HEARTS) { hearts = Math.min(MAX_HEARTS, hearts + 0.5); healTimer = 0; updateHud(); }
+    return;
+  }
+  const len = Math.hypot(f, s) || 1;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const mx = (fx * f + rx * s) / len * WALK, mz = (fz * f + rz * s) / len * WALK;
+  const jump = keys.Space;
+  if (jump && player.onGround && !isWater(player.x, player.y + 0.4, player.z)) {
+    player.vy = JUMP; player.onGround = false; sfx.jump();
+  }
+  moveBody(player, dt, mx, mz, jump);
+
+  // Elliot's body follows the camera; arms and legs swing while walking
+  const moving = f || s;
+  player.walk += moving ? dt * 10 : 0;
+  const sw = moving ? Math.sin(player.walk) * 0.7 : 0, P = elliotModel.userData.parts;
+  P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = -sw; P.armR.rotation.x = sw;
+  if (sword || boomOn) P.armR.rotation.x = -0.4;                                  // hold the sword out a bit
+  if (swingT > 0) { swingT -= dt; P.armR.rotation.x = -0.4 - Math.sin((swingT / 0.25) * Math.PI) * 1.6; }   // swing!
+  elliotModel.position.set(player.x, player.y, player.z);
+  elliotModel.rotation.y = yaw;
+  elliotModel.visible = thirdPerson;
+
+  // heal slowly
+  hurtCool -= dt; healTimer += dt; boomCool -= dt;
+  if (healTimer > HEAL_EVERY && hearts < MAX_HEARTS) { hearts = Math.min(MAX_HEARTS, hearts + 0.5); healTimer = 0; updateHud(); }
+  // 🌵 cactus is prickly! touching one costs a little bit of heart
+  const cx = touchingCactus();
+  if (cx) hurt(cx.x, cx.z, 'Ouch! Prickly! 🌵', DAMAGE.cactus);
+  if (dim === 'nether' && touching(LAVA, 0)) { hurt(player.x, player.z, 'Hot! Lava! 🔥 Climb out!', DAMAGE.lava); player.vy = Math.max(player.vy, 5); }
+  updatePortal(dt);
+  // pick up loot lying on the ground (it zooms over when Elliot is close)
+  for (const b of pickups.slice()) {
+    const pos = b.m.position, d = Math.hypot(pos.x - player.x, pos.y - (player.y + 0.5), pos.z - player.z);
+    if (d < 2.5) pos.lerp(new THREE.Vector3(player.x, player.y + 0.5, player.z), Math.min(1, dt * 8));
+    if (d < 0.8) { collect(b.kind); scene.remove(b.m); pickups.splice(pickups.indexOf(b), 1); }
+  }
+  // tell the dragon Elliot has arrived
+  if (dim === 'over' && dragon && !dragon.awake && Math.hypot(player.x - PEAK.x, player.z - PEAK.z) < PEAK.r - 2) wakeDragon();
+}
+
+function updateCamera() {
+  const e = eye(), d = lookDir();
+  if (thirdPerson) {
+    // pull the camera in if a wall is in the way
+    const back = d.clone().negate(), hit = raycast(e, back, camDist);
+    const dist = hit ? Math.max(0.6, hit.t - 0.3) : camDist;
+    camera.position.copy(e).addScaledVector(back, dist).add(new THREE.Vector3(0, 0.3, 0));
+  } else camera.position.copy(e);
+  camera.rotation.set(pitch, yaw, 0);
+}
+
+// =====================================================================
+// OUCH and NAP (no game over, Elliot just takes a nap and keeps going)
+// =====================================================================
+function hurt(fromX, fromZ, word = 'Ouch!', amount = 1) {
+  if (hurtCool > 0 || won || napping) return;
+  let lose = amount === 'all' ? hearts : amount === 'half' ? Math.max(0.5, Math.ceil(hearts) / 2) : amount;
+  if (armor) lose = Math.max(0.5, Math.round(lose * ARMOR[armor].keep * 2) / 2);    // 🛡️ armor helps!
+  hearts = Math.max(0, hearts - lose); hurtCool = 1.2; healTimer = 0; sfx.hurt();
+  const dx = player.x - fromX, dz = player.z - fromZ, l = Math.hypot(dx, dz) || 1;
+  player.kx = dx / l * 9; player.kz = dz / l * 9; player.vy = 5;
+  $('hurt').style.transition = 'none'; $('hurt').style.opacity = 1;
+  requestAnimationFrame(() => { $('hurt').style.transition = 'opacity 0.6s'; $('hurt').style.opacity = 0; });
+  toast(word, 1.2); updateHud();
+  if (hearts <= 0) nap();
+}
+// 🛋️ sit on a cushion. Walk or jump to stand up. Click it again while sitting to pick it up.
+function sitOn(c) {
+  if (get(c.x, c.y + 1, c.z) !== AIR || get(c.x, c.y + 2, c.z) !== AIR) { toast('No room to sit there!', 1.5); return; }
+  sitting = { x: c.x, y: c.y, z: c.z }; sfx.plop();
+  toast('🛋️ Ahh, comfy! Hearts come back faster while you sit. Walk to stand up.', 3);
+  if (boomOn) { boomOn = false; updateGearModel(); updateHud(); }       // (don't blow up the cushion by accident!)
+}
+// 🛏️ sleep through the night: skip to morning, and the bad guys never come out
+function goToSleep(bed) {
+  if (dim !== 'over') { toast('No sleeping in the Nether! 🔥 Too hot!', 2); return; }
+  const near = mobs.find(m => BAD[m.type] && Math.hypot(m.x - player.x, m.z - player.z) < 7);
+  if (near) { toast(`You can't sleep, a ${NAMES[near.type]} is close by! 😬`, 2); return; }
+  sleeping = true; bedSpot = { x: bed.x, y: bed.y, z: bed.z }; sfx.yawn();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('sleepScreen').classList.remove('hidden');
+  setTimeout(() => {
+    clock = START_SECONDS; baddieTimer = -1; baddiesOut = false; hearts = MAX_HEARTS;               // good morning!
+    fireballs.forEach(f => scene.remove(f.m)); fireballs = [];
+    sleeping = false; $('sleepScreen').classList.add('hidden'); updateHud();
+    sfx.morning(); toast('☀️ Good morning! You slept through the night! 🛏️', 3);
+    if (!TOUCH && !noLock) $('paused').style.display = 'block';
+  }, 2500);
+}
+function nap() {
+  napping = true; sfx.yawn(); $('napScreen').classList.remove('hidden');
+  if (document.pointerLockElement) document.exitPointerLock();
+  setTimeout(() => {
+    // wake up at home: next to your bed if you have one, otherwise at the start
+    if (dim !== 'over') switchDim('over');
+    if (bedSpot && get(bedSpot.x, bedSpot.y, bedSpot.z) === BED) {
+      player.x = bedSpot.x + 0.5; player.z = bedSpot.z + 0.5; player.y = bedSpot.y + 1;
+    } else {
+      player.x = SPAWN.x + 0.5; player.z = SPAWN.z + 0.5; player.y = topY(SPAWN.x, SPAWN.z) + 1;   // back at the start
+    }
+    player.vy = 0; player.kx = player.kz = 0; updateChunks(true);
+    hearts = MAX_HEARTS; hurtCool = 2; napping = false;
+    fireballs.forEach(f => scene.remove(f.m)); fireballs = [];
+    $('napScreen').classList.add('hidden'); updateHud();
+    if (!TOUCH && !noLock) $('paused').style.display = 'block';
+  }, 2200);
+}
+
+// =====================================================================
+// DIGGING AND BUILDING
+// =====================================================================
+// Walks along a ray through the grid and finds the first block it touches.
+// Returns the block and which side was hit (nx, ny, nz), or null.
+function raycast(origin, dir, maxDist) {
+  let x = Math.floor(origin.x), y = Math.floor(origin.y), z = Math.floor(origin.z);
+  const sx = Math.sign(dir.x), sy = Math.sign(dir.y), sz = Math.sign(dir.z);
+  const dx = sx ? Math.abs(1 / dir.x) : Infinity, dy = sy ? Math.abs(1 / dir.y) : Infinity, dz = sz ? Math.abs(1 / dir.z) : Infinity;
+  let tx = sx > 0 ? (x + 1 - origin.x) * dx : sx < 0 ? (origin.x - x) * dx : Infinity;
+  let ty = sy > 0 ? (y + 1 - origin.y) * dy : sy < 0 ? (origin.y - y) * dy : Infinity;
+  let tz = sz > 0 ? (z + 1 - origin.z) * dz : sz < 0 ? (origin.z - z) * dz : Infinity;
+  let t = 0, nx = 0, ny = 0, nz = 0;
+  while (t <= maxDist) {
+    const b = get(x, y, z);
+    if (b && !PASSABLE[b]) return { x, y, z, b, nx, ny, nz, t };
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += dx; nx = -sx; ny = 0; nz = 0; }
+    else if (ty < tz)       { y += sy; t = ty; ty += dy; nx = 0; ny = -sy; nz = 0; }
+    else                    { z += sz; t = tz; tz += dz; nx = 0; ny = 0; nz = -sz; }
+  }
+  return null;
+}
+const nearEnough = (x, y, z) => eye().distanceTo(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5)) <= REACH + 0.8;
+
+// =====================================================================
+// 🌀 PORTALS
+//   Make a square ring of obsidian and light the middle with flint and steel.
+//   Standing up (like a door) → a purple portal to the Nether.
+//   Lying flat on the ground → a starry portal that zooms you to the dragon.
+//   Corners are optional. The middle has to be empty (air).
+// =====================================================================
+function fillFrame(sx, sy, sz, plane) {
+  const dirs = plane === 'xy' ? [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0]]
+             : plane === 'zy' ? [[0,0,1],[0,0,-1],[0,1,0],[0,-1,0]]
+             : [[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
+  const seen = new Set([sx + ',' + sy + ',' + sz]), out = [[sx, sy, sz]], todo = [[sx, sy, sz]];
+  while (todo.length) {
+    const [x, y, z] = todo.pop();
+    for (const [dx, dy, dz] of dirs) {
+      const nx = x + dx, ny = y + dy, nz = z + dz, k = nx + ',' + ny + ',' + nz;
+      if (seen.has(k)) continue;
+      const t = get(nx, ny, nz);
+      if (t === OBSIDIAN) continue;                 // the frame
+      if (t !== AIR) return null;                   // something else in the way: not a closed square
+      seen.add(k); out.push([nx, ny, nz]); todo.push([nx, ny, nz]);
+      if (out.length > PORTAL_MAX) return null;     // too big (or not closed at all)
+    }
+  }
+  return out;
+}
+function lightPortal(h) {
+  const starts = [[h.x + h.nx, h.y + h.ny, h.z + h.nz]];
+  if (h.b === OBSIDIAN) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => starts.push([h.x + dx, h.y, h.z + dz]));
+  for (const [sx, sy, sz] of starts) {
+    if (get(sx, sy, sz) !== AIR) continue;
+    for (const plane of ['xy', 'zy', 'xz']) {
+      const cells = fillFrame(sx, sy, sz, plane);
+      if (!cells) continue;
+      const type = plane === 'xz' ? DPORTAL : PORTAL;
+      cells.forEach(([x, y, z]) => { set(x, y, z, type); markDirty(x, z); });
+      flushDirty();
+      const [cx, cy, cz] = cells[0];
+      burst(cx + 0.5, cy + 0.5, cz + 0.5, type === PORTAL ? ['#b07cff', '#8a3df0', '#ffffff'] : ['#9ff5ff', '#ffffff', '#4ff0ff'], 30, 4, 0.18, 1.2, 2);
+      noise(0.3, 0.3, 3000); tone(200, 1.2, 'sine', 0.25, 600);
+      toast(type === PORTAL ? '🌀 A portal! Walk in to go to the 🔥 Nether!' : '🌀 A dragon portal! Jump in to zoom to the 🐉 dragon!', 3);
+      return;
+    }
+  }
+  toast('🔥 Light the middle of a closed ⬛ obsidian square!', 2.5);
+}
+// standing in a portal for a moment → WHOOSH
+function updatePortal(dt) {
+  portalCool -= dt;
+  const inside = portalCool > 0 ? 0 : touching(PORTAL, 0.02) ? PORTAL : touching(DPORTAL, 0.02) ? DPORTAL : 0;
+  if (inside) {
+    if (portalTime === 0) tone(150, PORTAL_WAIT, 'sine', 0.2, 500);
+    portalTime += dt;
+    $('portalFx').style.background = inside === PORTAL ? '' : 'radial-gradient(rgba(159,245,255,0.3), rgba(11,42,58,0.95))';
+    $('portalFx').style.opacity = clamp(portalTime / PORTAL_WAIT, 0, 1);
+    if (portalTime >= PORTAL_WAIT) usePortal(inside);
+  } else {
+    portalTime = 0;
+    const o = +$('portalFx').style.opacity || 0; if (o > 0) $('portalFx').style.opacity = Math.max(0, o - dt * 1.5);
+  }
+}
+// switch between home and the Nether (each world remembers its own blocks)
+function switchDim(d) {
+  dim = d; chunks = worlds[d]; lastCx = lastCz = 1e9;
+  clearMeshes(); showTorchModels();
+  for (const m of mobs.slice()) if (!m.tamed) removeMob(m);
+  [...pickups, ...boneShots, ...fireballs, ...shots].forEach(o => scene.remove(o.m));
+  pickups = []; boneShots = []; fireballs = []; shots = [];
+}
+// a nearby spot where Elliot fits, with ground under his feet, and not in a portal or lava
+function safeSpotNear(x, y, z) {
+  const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z);
+  let best = null, bestScore = Infinity;
+  for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) for (let dy = -3; dy <= 4; dy++) {
+    const score = Math.hypot(dx, dz) * 2 + Math.abs(dy) * 3;          // close by, and at the same height, is best
+    if (score >= bestScore) continue;
+    const X = fx + dx, Y = fy + dy, Z = fz + dz;
+    if (bumps(player, X + 0.5, Y, Z + 0.5) || !solid(X, Y - 1, Z)) continue;
+    if ([PORTAL, DPORTAL, LAVA, WATER].includes(get(X, Y, Z)) || [PORTAL, DPORTAL, LAVA].includes(get(X, Y + 1, Z))) continue;
+    best = { x: X + 0.5, y: Y, z: Z + 0.5 }; bestScore = score;
+  }
+  return best;
+}
+function placePlayer(x, y, z) {
+  const s = safeSpotNear(x, y, z) || { x, y, z };
+  player.x = s.x; player.y = s.y; player.z = s.z; player.vy = 0; player.kx = player.kz = 0;
+  mobs.forEach(m => { if (m.tamed) { m.x = player.x + 1; m.z = player.z; m.y = player.y + 0.5; m.vy = 0; } });   // your wolf comes too!
+  updateChunks(true);
+}
+// the first time Elliot visits the Nether: carve a safe little room with a portal home in it
+function makeNetherArrival(px, pz) {
+  const fy = 15;
+  for (let x = px - 3; x <= px + 4; x++) for (let z = pz - 3; z <= pz + 5; z++) {
+    set(x, fy - 2, z, NETHERRACK); set(x, fy - 1, z, NETHERRACK);
+    for (let y = fy; y <= fy + 4; y++) set(x, y, z, AIR);
+  }
+  const fz = pz + 3;                                   // the portal home, standing up like a door
+  for (let x = px - 1; x <= px + 2; x++) for (let y = fy - 1; y <= fy + 3; y++) {
+    const edge = x === px - 1 || x === px + 2 || y === fy - 1 || y === fy + 3;
+    set(x, y, fz, edge ? OBSIDIAN : PORTAL);
+  }
+  set(px + 1, fy + 4, pz, GLOW); set(px - 2, fy + 4, pz + 4, GLOW);   // a little light
+  return { x: px + 0.5, y: fy, z: pz + 0.5 };
+}
+function usePortal(type) {
+  portalTime = 0; portalCool = 3;
+  sfx.morning(); noise(0.6, 0.3, 2500);
+  if (type === DPORTAL) {                              // 🐉 zoom to Dragon Peak
+    if (dim !== 'over') switchDim('over');
+    placePlayer(PEAK.x - PEAK.r + 4 + 0.5, GROUND + 1, PEAK.z + 0.5);
+    yaw = -Math.PI / 2; toast('🐉 WHOOSH! Welcome to Dragon Peak!', 3); return;
+  }
+  if (dim === 'over') {                                // 🔥 off to the Nether
+    overReturn = { x: player.x, y: player.y, z: player.z };
+    switchDim('nether');
+    if (!netherHome) netherHome = makeNetherArrival(Math.floor(player.x), Math.floor(player.z));
+    placePlayer(netherHome.x, netherHome.y, netherHome.z);
+    yaw = Math.PI;                                     // facing the portal home, so Elliot knows where it is
+    toast('🔥 WHOOSH! Welcome to the Nether! Walk back into the portal to go home.', 4);
+  } else {                                             // 🌳 back home
+    switchDim('over');
+    const r = overReturn || { x: SPAWN.x + 0.5, y: topY(SPAWN.x, SPAWN.z) + 1, z: SPAWN.z + 0.5 };
+    placePlayer(r.x, r.y, r.z);
+    toast('🌳 WHOOSH! Back home!', 2.5);
+  }
+}
+
+// ⛏️💥 KA-BOOM dig: blasts a round hole and Elliot gets every block in it (it never hurts Elliot)
+function boomDig(h) {
+  if (boomCool > 0) return;
+  boomCool = 0.35;
+  const cx = h.x + 0.5, cy = h.y + 0.5, cz = h.z + 0.5, r = BOOM_PICK_RADIUS;
+  let got = 0, newGems = 0, newDiamonds = 0, gotWood = false;
+  for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++)
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+      for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) {
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy, z + 0.5 - cz) > r) continue;
+        const t = get(x, y, z); if (!t || t === WATER || t === BEDROCK) continue;
+        if (t === GEM) newGems++; else if (t === DIAMOND) newDiamonds++; else if (t === IRON) iron++;
+        else { items[t] = (items[t] || 0) + 1; got++; if (t === STONE && Math.random() < FLINT_CHANCE) flint++; }
+        if (t === BED) bedSpot = null;
+        if (t === TORCH) torches[dim].delete(x + ',' + y + ',' + z) && removeTorch(x, y, z);
+        if (t === WOOD) gotWood = true;
+        set(x, y, z, AIR); markDirty(x, z);
+      }
+  flushDirty();
+  gems += newGems; diamonds += newDiamonds;
+  noise(0.45, 0.45, 700); tone(110, 0.35, 'sine', 0.35, 45);
+  burst(cx, cy, cz, ['#9e9e9e', '#bdbdbd', '#eeeeee'], 14, 4, 0.3, 0.8, 3);
+  burst(cx, cy, cz, ['#ff9800', '#ffeb3b', '#ff5722'], 14, 5, 0.18, 0.6);
+  burst(cx, cy, cz, CONFETTI, 12, 5, 0.12, 1.0, 8);
+  for (const o of mobs.slice()) if (BAD[o.type] && Math.hypot(o.x - cx, o.y + 0.8 - cy, o.z - cz) < r + 1) poofMob(o);
+  if (!items[selected]) selected = ITEM_ORDER.find(t => items[t]) || DIRT;
+  swingT = 0.25; drawHotbar(); updateHud();
+  toast(`KA-BOOM! 💥 +${got} blocks` + (newGems ? ` +${newGems} 💎` : '') + (newDiamonds ? ` +${newDiamonds} 🔷` : ''), 1.4);
+  if (gotWood) setTimeout(() => openCraft(false), 600);                // 🪵 got wood? off to crafting!
+}
+function dig(h) {
+  if (boomPick && boomOn) { boomDig(h); return; }
+  if (h.b === BEDROCK) { toast('Too hard! 🪨', 1.2); return; }
+  set(h.x, h.y, h.z, AIR); markDirty(h.x, h.z); flushDirty();
+  if (h.b === TORCH) removeTorch(h.x, h.y, h.z);
+  const col = BLOCK_COLOR[h.b] || '#888';
+  burst(h.x + 0.5, h.y + 0.5, h.z + 0.5, [col, shade(col, -30), shade(col, 30)], 10, 3, 0.16, 0.6);
+  if (h.b === IRON) { iron++; sfx.gem(); toast(iron === 1 ? '🔩 Iron! Iron + 🪨 flint make 🔥 flint and steel!' : `🔩 ${iron} iron!`, 2.5); updateHud(); return; }
+  if (h.b === STONE && Math.random() < FLINT_CHANCE) { flint++; toast('🪨 A piece of flint!', 1.5); updateHud(); }
+  if (h.b === DIAMOND) {
+    diamonds++; sfx.gem(); burst(h.x + 0.5, h.y + 0.5, h.z + 0.5, ['#5ff3ff', '#ffffff'], 16, 4, 0.12, 1);
+    toast(diamonds === 1 ? '🔷 A DIAMOND! Make armor and swords at a 🛠️ crafting table!' : `🔷 ${diamonds} diamonds!`, 2.5); updateHud(); return;
+  }
+  if (h.b === GEM) {
+    gems++; sfx.gem(); burst(h.x + 0.5, h.y + 0.5, h.z + 0.5, ['#4ff0ff', '#ff7ad9', '#ffe14f'], 14, 4, 0.12, 0.9);
+    toast(gems === 1 ? '💎 A GEM! Save it for the dragon! 🐉' : `💎 ${gems} gems!`, 2); updateHud(); return;
+  }
+  sfx.dig();
+  items[h.b] = (items[h.b] || 0) + 1;
+  if (!items[selected]) selected = h.b;
+  if (h.b === WOOD) { drawHotbar(); openCraft(false); return; }     // 🪵 chopped wood? straight to crafting! (Elliot's idea)
+  if (h.b === BED) bedSpot = null;
+  drawHotbar();
+}
+function build(h) {
+  if (selected === FLINT_STEEL && items[FLINT_STEEL]) { lightPortal(h); return; }
+  if (!items[selected]) { toast('Dig some blocks first! ⛏️', 1.5); return; }
+  const x = h.x + h.nx, y = h.y + h.ny, z = h.z + h.nz;
+  if (!inside(x, y, z) || solid(x, y, z)) return;
+  // don't build a block inside Elliot or a creature
+  const overlaps = b => x < b.x + b.hw && x + 1 > b.x - b.hw && y < b.y + b.h && y + 1 > b.y && z < b.z + b.hw && z + 1 > b.z - b.hw;
+  if (overlaps(player) || mobs.some(overlaps)) return;
+  set(x, y, z, selected); markDirty(x, z); flushDirty(); sfx.place();
+  if (selected === TORCH) { addTorch(x, y, z); noise(0.3, 0.15, 2500); }
+  if (selected === BED) { bedSpot = { x, y, z }; toast('🛏️ Bed! Click it at night to sleep!', 2.5); }
+  if (selected === TABLE) toast('🛠️ Click the crafting table to craft!', 2.5);
+  items[selected]--; if (!items[selected]) { delete items[selected]; selected = ITEM_ORDER.find(t => items[t]) || DIRT; }
+  drawHotbar();
+}
+
+// Elliot clicked/tapped something: a creature, the dragon, or a block.
+const rc = new THREE.Raycaster();
+function act(origin, dir, how) {
+  const blockHit = raycast(origin, dir, (thirdPerson ? camDist : 0) + REACH + 2);
+  rc.set(origin, dir); rc.far = 80;
+  const targets = mobs.map(m => m.group); if (dragon) targets.push(dragon.group);
+  const hits = rc.intersectObjects(targets, true);
+  if (hits.length && hits[0].distance < (blockHit ? blockHit.t + 0.6 : Infinity)) {
+    let o = hits[0].object; while (o && !o.userData.owner) o = o.parent;
+    const who = o && o.userData.owner;
+    if (who === dragon) { throwGem(); return; }
+    if (who && Math.hypot(who.x - player.x, who.z - player.z) <= REACH + 1.5 + (sword ? SWORDS[sword].reach : 0)) { clickMob(who); return; }
+    if (who) { toast('Walk closer! 👣', 1); return; }
+  }
+  if (!blockHit) return;
+  if (!nearEnough(blockHit.x, blockHit.y, blockHit.z)) { toast('Too far! Walk closer 👣', 1); return; }
+  if (how !== 'build' && blockHit.b === TABLE) { openCraft(true); return; }                  // use the crafting table
+  if (how !== 'build' && blockHit.b === CUSHION) {                                             // 🛋️ sit down
+    const same = sitting && sitting.x === blockHit.x && sitting.y === blockHit.y && sitting.z === blockHit.z;
+    if (same) { sitting = null; dig(blockHit); toast('🛋️ Picked up the cushion!', 1.5); }   // click it again to pick it up
+    else sitOn(blockHit);
+    return;
+  }
+  if (how !== 'build' && blockHit.b === BED && !isDay()) { goToSleep(blockHit); return; }    // sleep at night
+  if (how === 'build') build(blockHit); else dig(blockHit);
+}
+
+// the yellow box around the block you're pointing at
+const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)),
+  new THREE.LineBasicMaterial({ color: 0xffeb3b }));
+scene.add(highlight);
+function updateHighlight() {
+  highlight.visible = false;
+  if (TOUCH) return;
+  const h = raycast(camera.position, lookDir(), (thirdPerson ? camDist : 0) + REACH + 2);
+  if (h && nearEnough(h.x, h.y, h.z)) { highlight.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5); highlight.visible = true; }
+}
+
+// =====================================================================
+// CREATURES
+//   zombie   – wobbly green guy, shuffles after Elliot
+//   skeleton – rattly bone guy, tosses bones (pick them up!)
+//   bush     – sneaky Poof Bush, tiptoes close, wiggles, then POOF!
+//   wolf     – nips at Elliot... unless you click it with a 🦴 bone. Then it's YOUR wolf!
+//   creeper  – Elliot's green vine creature: sneaks up, hisses and blinks, then KA-BOOM!
+// Click any bad guy to make it go POOF.
+// =====================================================================
+const NAMES = { zombie: 'zombie', skeleton: 'skeleton', bush: 'Poof Bush', creeper: 'Creeper', wolf: 'wolf' };
+const FLAME = ['#ff5722', '#ff9800', '#ffeb3b'];
+const ANIMAL = { sheep: true, cow: true, chicken: true };
+const MOB = {
+  zombie:   { w: 0.6, h: 1.85, speed: 1.8, see: 9,  make: makeZombie,   hp: 3 },
+  skeleton: { w: 0.5, h: 1.85, speed: 2.0, see: 12, make: makeSkeleton, hp: 3 },
+  bush:     { w: 0.8, h: 1.0,  speed: 2.4, see: 8,  make: makeBush,     hp: 2 },
+  wolf:     { w: 0.6, h: 0.9,  speed: 3.6, see: 6,  make: makeWolf },
+  creeper:  { w: 0.6, h: 1.5,  speed: 1.9, see: 10, make: makeCreeper,  hp: 2 },
+  sheep:    { w: 0.8, h: 1.25, speed: 1.4, see: 0,  make: makeSheep },
+  cow:      { w: 0.9, h: 1.5,  speed: 1.2, see: 0,  make: makeCow },
+  chicken:  { w: 0.45, h: 0.8, speed: 1.6, see: 0,  make: makeChicken },
+};
+NAMES.sheep = 'sheep'; NAMES.cow = 'cow'; NAMES.chicken = 'chicken';
+function addMob(type, x, z, y) {
+  const d = MOB[type];
+  const m = { type, x: x + 0.5, y: y ?? topY(x, z) + 1, z: z + 0.5, vy: 0, hw: d.w / 2, h: d.h, onGround: false, kx: 0, kz: 0,
+              yaw: rand(0, 6), wx: 0, wz: 0, timer: 0, cool: rand(1, 3), touchCool: 0, fuse: 0, anim: rand(0, 6), tamed: false,
+              burn: 0, hp: d.hp || 1 };
+  m.group = d.make(); m.group.userData.owner = m; scene.add(m.group); mobs.push(m);
+  return m;
+}
+// a new creature appears somewhere around Elliot (not too close), picked from the land it's in
+const NETHER_LIVES = ['skeleton', 'zombie', 'creeper', 'skeleton'];
+function spawnAround(list, minD, maxD) {
+  for (let tries = 0; tries < 12; tries++) {
+    const a = rand(0, Math.PI * 2), d = rand(minD, maxD);
+    const x = Math.floor(player.x + Math.cos(a) * d), z = Math.floor(player.z + Math.sin(a) * d), b = biomeAt(x, z);
+    if (dim === 'nether') {                                  // find a floor to stand on, out of the lava
+      if (list !== LIVES.night) return null;
+      for (let y = LAVA_SEA + 1; y < WY - 3; y++)
+        if (solid(x, y - 1, z) && get(x, y, z) === AIR && get(x, y + 1, z) === AIR && Math.abs(y - player.y) < 10)
+          return addMob(NETHER_LIVES[irand(0, NETHER_LIVES.length - 1)], x, z, y);
+      continue;
+    }
+    if (b === 3) continue;                                   // nobody lives on Dragon Peak but the dragon
+    const ty = topY(x, z); if (get(x, ty + 1, z) === WATER || ty + 3 >= WY) continue;
+    const kinds = list[b]; return addMob(kinds[irand(0, kinds.length - 1)], x, z);
+  }
+  return null;
+}
+function spawnMobs() {
+  // at the start it's daytime: only wolves and friendly animals. Bad guys come at night.
+  mobs = [];
+  for (let i = 0; i < FRIENDS_NEARBY; i++) spawnAround(LIVES.day, 5, 30);
+}
+// 🌙 the bad guys come out
+function spawnNight() {
+  baddiesOut = true; if (dim !== 'over') return;
+  for (let i = 0; i < 6; i++) spawnAround(LIVES.night, 14, 30);
+}
+// every couple of seconds: forget far-away creatures, and bring new ones nearby
+function updateSpawns(dt) {
+  spawnTimer -= dt; if (spawnTimer > 0) return; spawnTimer = 2;
+  const near = m => Math.hypot(m.x - player.x, m.z - player.z);
+  for (const m of mobs.slice()) if (!m.tamed && near(m) > 70) removeMob(m);
+  if (mobs.filter(m => !BAD[m.type] && !m.tamed && near(m) < 50).length < FRIENDS_NEARBY) spawnAround(LIVES.day, 24, 44);
+  if (dim === 'nether') { if (mobs.filter(m => BAD[m.type] && near(m) < 45).length < NETHER_BADDIES) spawnAround(LIVES.night, 12, 30); return; }
+  if (baddiesOut && !isDay() && mobs.filter(m => BAD[m.type] && near(m) < 45).length < BADDIES_NEARBY) spawnAround(LIVES.night, 16, 34);
+}
+function removeMob(m) { scene.remove(m.group); const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1); }
+function poofMob(m) {
+  burst(m.x, m.y + m.h / 2, m.z, POOF, 16, 4, 0.22, 0.7, 4); sfx.poof(); removeMob(m);
+  (LOOT[m.type] || []).forEach((kind, i) => dropLoot(kind, m.x + (i ? rand(-0.5, 0.5) : 0), m.y + 0.35, m.z + (i ? rand(-0.5, 0.5) : 0)));
+}
+
+// =====================================================================
+// LOOT: things bad guys drop. Walk close to pick them up.
+//   🟫 leather (zombies), 💥 gunpowder (creepers), 🦴 bones (skeletons), 🌿 leaves (Poof Bushes)
+// =====================================================================
+function lootModel(kind) {
+  const g = new THREE.Group();
+  if (kind === 'leather') { box(g, 0.45, 0.06, 0.36, 0x9c5a2c, 0, 0, 0); box(g, 0.36, 0.07, 0.04, 0xc98a4b, 0, 0, -0.1); }
+  else if (kind === 'gunpowder') [[0, 0, 0, 0.18], [0.12, -0.03, 0.06, 0.12], [-0.1, -0.03, 0.08, 0.12], [0.02, -0.03, -0.12, 0.12], [0, 0.1, 0, 0.1]]
+    .forEach(([x, y, z, s], i) => box(g, s, s, s, i % 2 ? 0x777777 : 0x4a4a4a, x, y, z));
+  else if (kind === 'leaves') box(g, 0.32, 0.32, 0.32, 0x3e9b3e, 0, 0, 0);
+  else if (kind === 'wool') box(g, 0.32, 0.32, 0.32, 0xf6f6f6, 0, 0, 0);
+  else g.add(new THREE.Mesh(boneGeo, mat(0xf4f4ea)));
+  return g;
+}
+function dropLoot(kind, x, y, z) {
+  const m = lootModel(kind); m.position.set(x, y, z); scene.add(m);
+  pickups.push({ m, kind, life: 60, bob: rand(0, 6) });
+}
+function collect(kind) {
+  sfx.loot();
+  if (kind === 'bone') { bones++; sfx.bone(); toast('🦴 Got a bone! Give it to a 🐺 wolf!', 2); }
+  if (kind === 'leather') { leather++; toast('🟫 Leather!', 1.2); }
+  if (kind === 'gunpowder') { gunpowder++; toast('💥 Gunpowder!', 1.2); }
+  if (kind === 'wool') { items[WOOL] = (items[WOOL] || 0) + 1; if (!items[selected]) selected = WOOL; drawHotbar(); toast(`🐑 Wool! (${items[WOOL]})`, 1.2); }
+  if (kind === 'leaves') { items[LEAVES] = (items[LEAVES] || 0) + 2; if (!items[selected]) selected = LEAVES; drawHotbar(); toast('🌿 Leaf blocks!', 1.2); }
+  updateHud();
+}
+function updatePickups(dt) {
+  for (const b of pickups.slice()) {
+    b.life -= dt; b.bob += dt; b.m.rotation.y += dt * 2; b.m.position.y += Math.sin(b.bob * 3) * 0.004;
+    if (b.life <= 0) { scene.remove(b.m); pickups.splice(pickups.indexOf(b), 1); }
+  }
+}
+
+// =====================================================================
+// DAY AND NIGHT ☀️🌙  Bad guys come out at night and burn in the sunshine.
+// =====================================================================
+// clock = seconds since sunrise. Daytime is the first DAY_SECONDS, then it's night.
+const isDay = () => clock < DAY_SECONDS;
+// where the sun is in the sky: 0 = rising, PI/2 = high up, PI = setting, then the moon's turn
+const sunAngle = () => isDay() ? Math.PI * clock / DAY_SECONDS : Math.PI * (1 + (clock - DAY_SECONDS) / NIGHT_SECONDS);
+const sunH = () => Math.sin(sunAngle());               // how high the sun is (-1 .. 1)
+// is this creature out in the open, with only sky above its head?
+function inSun(m) {
+  const x = Math.floor(m.x), z = Math.floor(m.z);
+  for (let y = Math.floor(m.y + m.h); y < WY; y++) { const t = get(x, y, z); if (t && t !== WATER) return false; }
+  return true;
+}
+const sunMesh  = new THREE.Mesh(new THREE.BoxGeometry(9, 9, 9), new THREE.MeshBasicMaterial({ color: 0xffe14f, fog: false }));
+const moonMesh = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4ff, fog: false }));
+scene.add(sunMesh, moonMesh);
+let light = 1;                                          // 1 = bright day, lower = darker night
+function updateClock(dt) {
+  const wasDay = isDay();
+  clock = (clock + dt) % (DAY_SECONDS + NIGHT_SECONDS);
+  if (!wasDay && isDay()) { sfx.morning(); toast('☀️ Good morning! Bad guys burn in the sun! 🔥', 3); baddieTimer = -1; baddiesOut = false; }
+  if (wasDay && !isDay()) {
+    sfx.night(); baddieTimer = BADDIES_AFTER;
+    toast(`🌙 Night time! Get in a 🛏️ bed, or the bad guys come out in ${BADDIES_AFTER} seconds!`, 4);
+  }
+  if (baddieTimer > 0) { baddieTimer -= dt; if (baddieTimer <= 0) { spawnNight(); toast('🧟 The bad guys are out!', 2); } }
+  // the clock pill shows how long until night (or that it's night now)
+  if (isDay()) { const left = Math.ceil(DAY_SECONDS - clock), m = Math.floor(left / 60), sec = left % 60;
+    $('clock').textContent = `☀️ ${m}:${String(sec).padStart(2, '0')}`; }
+  else $('clock').textContent = '🌙 Night';
+  // a little warning before dark
+  if (isDay() && DAY_SECONDS - clock < 60 && DAY_SECONDS - clock + dt >= 60) toast('🌅 1 minute until night! Find your 🛏️ bed!', 3);
+}
+function updateLight() {
+  sunMesh.visible = moonMesh.visible = dim === 'over';
+  clouds.forEach(c => c.visible = dim === 'over');
+  if (dim === 'nether') {                               // no sun in the Nether, just a warm glow
+    light = 0.85; worldMat.color.setScalar(0.8); waterMat.color.setScalar(0.8);
+    hemi.intensity = 0.7; sun.intensity = 0; return;
+  }
+  const h = sunH(), a = sunAngle();
+  light = clamp(0.5 + h * 4, 0.5, 1);                   // nights are dim, not scary-dark
+  worldMat.color.setScalar(light); waterMat.color.setScalar(light);
+  hemi.intensity = 0.3 + 0.45 * light; sun.intensity = 0.6 * clamp(h * 8, 0, 1);
+  cloudMat.color.setScalar(0.4 + 0.6 * light);
+  sunMesh.position.set(player.x + Math.cos(a) * 110, player.y + Math.sin(a) * 110, player.z - 40);
+  moonMesh.position.set(player.x - Math.cos(a) * 110, player.y - Math.sin(a) * 110, player.z - 40);
+  sunMesh.rotation.z = moonMesh.rotation.z = a;
+}
+function clickMob(m) {
+  if (ANIMAL[m.type]) {
+    m.flee = 1.2; m.vy = m.onGround ? 4 : m.vy;
+    if (m.type === 'sheep') {
+      if (m.sheared > 0) { toast('Baa! 🐑 My wool is growing back!', 1.5); tone(500, 0.3, 'triangle', 0.15, 420); return; }
+      // ✂️ snip! the sheep gives wool (and grows it back later)
+      m.sheared = WOOL_REGROW; m.group.userData.parts.wool.forEach(w => w.visible = false);
+      tone(500, 0.3, 'triangle', 0.15, 420); burst(m.x, m.y + 0.9, m.z, ['#ffffff', '#eeeeee'], 10, 2.5, 0.18);
+      const n = irand(1, 2); for (let i = 0; i < n; i++) dropLoot('wool', m.x + rand(-0.4, 0.4), m.y + 0.4, m.z + rand(-0.4, 0.4));
+      toast('✂️ Snip! 🐑 Wool!', 1.5); return;
+    }
+    if (m.type === 'cow') { toast('Moo! 🐄💕', 1.2); tone(180, 0.6, 'sawtooth', 0.12, 140); }
+    else { toast('Bawk bawk! 🐔', 1.2); tone(900, 0.08, 'square', 0.1, 1200); tone(900, 0.08, 'square', 0.1, 1300, 0.12); }
+    burst(m.x, m.y + m.h, m.z, ['#ff4f8a', '#ff9ccf'], 6, 2, 0.15);
+    return;
+  }
+  if (m.type === 'wolf') {
+    if (m.tamed) { toast('🐺💜 Good wolf!', 1); sfx.woof(); burst(m.x, m.y + 1, m.z, ['#ff4f8a'], 5, 2, 0.15); return; }
+    if (bones > 0) {
+      bones--; m.tamed = true; m.group.userData.parts.collar.visible = true; sfx.woof();
+      burst(m.x, m.y + 1, m.z, ['#ff4f8a', '#ff9ccf'], 12, 3, 0.18); toast('🐺💜 Wolfie is your friend now!', 2.5); updateHud();
+    } else { toast('Wolves want a 🦴 bone!', 1.5); m.kx = (m.x - player.x) * 3; m.kz = (m.z - player.z) * 3; }
+    return;
+  }
+  // ⚔️ bonk a bad guy! Fists take a few bonks, swords fewer
+  swingT = 0.25;
+  const power = sword ? SWORDS[sword].power : FIST_POWER;
+  const targets = [m];
+  if (sword === 'diamond') mobs.forEach(o => { if (o !== m && BAD[o.type] && Math.hypot(o.x - m.x, o.z - m.z) < 2.5) targets.push(o); });   // swoosh!
+  targets.forEach(t => {
+    t.hp -= power;
+    if (t.hp <= 0) { poofMob(t); return; }
+    const dx = t.x - player.x, dz = t.z - player.z, l = Math.hypot(dx, dz) || 1;
+    t.kx = dx / l * 7; t.kz = dz / l * 7; t.vy = 4;
+    burst(t.x, t.y + t.h * 0.7, t.z, ['#ffffff', '#ffeb3b'], 6, 2.5, 0.14, 0.4);
+  });
+  if (m.hp <= 0) toast(sword ? 'SWOOSH! POOF! ⚔️💨' : 'POOF! 💨', 0.8);
+  else { toast(sword ? 'Swoosh! ⚔️' : 'Bonk! 👊', 0.6); tone(220, 0.1, 'square', 0.2, 140); }
+}
+function updateMobs(dt) {
+  for (const m of mobs.slice()) {
+    if (!mobs.includes(m)) continue;                        // it went POOF this frame
+    const dx = player.x - m.x, dz = player.z - m.z, dist = Math.hypot(dx, dz), dyy = player.y - m.y;
+    if (dist > 34 && !m.tamed) { m.group.visible = false; continue; }   // far-away creatures wait
+    m.group.visible = true;
+    const d = MOB[m.type];
+    m.anim += dt; m.cool -= dt; m.timer -= dt; m.touchCool -= dt;
+    let mx = 0, mz = 0, speed = d.speed, face = null;
+    const toward = (tx, tz, sp) => { const l = Math.hypot(tx, tz) || 1; mx = tx / l * sp; mz = tz / l * sp; };
+    const wander = () => {
+      if (m.timer <= 0) { const a = rand(0, 6.28), go = Math.random() < 0.6; m.wx = go ? Math.sin(a) : 0; m.wz = go ? Math.cos(a) : 0; m.timer = rand(1.5, 3.5); }
+      mx = m.wx * speed * 0.4; mz = m.wz * speed * 0.4;
+    };
+    m.backoff = (m.backoff || 0) - dt;
+    // after bumping Elliot, a creature backs off for a bit (keeps it gentle)
+    const sees = dist < d.see && Math.abs(dyy) < 5 && !napping && !won && m.backoff <= 0;
+    if (m.backoff > 0 && !m.tamed && dist < 6) { toward(-dx, -dz, speed * 0.8); }
+    const touching = dist < m.hw + 0.55 && dyy > -m.h && dyy < 1.6;
+
+    // ☀️🔥 bad guys burn in the sunshine (they're safe in the shade, under trees or blocks)
+    let panic = false;
+    if (BAD[m.type]) {
+      if (isDay() && inSun(m)) m.burn += dt; else m.burn = Math.max(0, m.burn - dt * 2);
+      if (m.burn > 0 && isDay()) {
+        panic = true;
+        if (Math.random() < 0.6) burst(m.x + rand(-0.3, 0.3), m.y + rand(0.2, m.h), m.z + rand(-0.3, 0.3), FLAME, 1, 1, 0.18, 0.5, -4);
+        if (m.fuse > 0) { const P = m.group.userData.parts; m.fuse = 0; P.body.scale.setScalar(1); P.mats.forEach(mm => mm.emissive.setHex(0)); }
+        m.charge = 0;
+        if (m.burn >= BURN_TIME) {
+          burst(m.x, m.y + m.h / 2, m.z, ['#555555', '#777777', '#999999'], 14, 2, 0.3, 1.0, -3);
+          sfx.sizzle(); poofMob(m);
+          if (dist < 16) toast(`🔥 Sizzle! The ${NAMES[m.type]} dropped loot!`, 1.6);
+          continue;
+        }
+        // runs around in a panic
+        if (m.timer <= 0 || !m.panicking) { const ang = rand(0, 6.28); m.wx = Math.sin(ang); m.wz = Math.cos(ang); m.timer = 0.7; }
+        mx = m.wx * speed * 1.4; mz = m.wz * speed * 1.4;
+      }
+      m.panicking = panic;
+    }
+
+    if (panic) {
+      // (already running around, see above)
+    } else if (ANIMAL[m.type]) {
+      // friendly animals just wander and munch. They scurry off for a moment when clicked.
+      if (m.flee > 0) { m.flee -= dt; toward(-dx, -dz, speed * 2.2); } else wander();
+      if (m.type === 'sheep' && m.sheared > 0) {
+        m.sheared -= dt;
+        if (m.sheared <= 0) { m.group.userData.parts.wool.forEach(w => w.visible = true); }
+      }
+    } else if (m.tamed) {
+      // 🐺💜 your wolf: chases bad guys close by, otherwise follows Elliot
+      let target = null, best = 7;
+      for (const o of mobs) if (BAD[o.type] && o !== m) { const dd = Math.hypot(o.x - m.x, o.z - m.z); if (dd < best) { best = dd; target = o; } }
+      if (target) { toward(target.x - m.x, target.z - m.z, 5.5); if (best < 0.9) { poofMob(target); sfx.woof(); toast('🐺 Wolfie helped!', 1); } }
+      else if (dist > 22) { m.x = player.x - Math.sin(yaw) * -1.5; m.z = player.z; m.y = player.y + 0.5; m.vy = 0; }
+      else if (dist > 2.5) toward(dx, dz, dist > 6 ? 6.5 : 4.5);
+    } else if (m.type === 'zombie') {
+      if (sees) toward(dx, dz, speed); else if (m.backoff <= 0) wander();
+      if (touching && m.touchCool <= 0 && m.backoff <= 0) { hurt(m.x, m.z, 'Ouch! 🧟', DAMAGE.zombie); m.touchCool = 1.2; m.backoff = 2.5; }
+    } else if (m.type === 'skeleton') {
+      if (sees) {
+        // keeps a little distance and tosses bones
+        if (dist > 7) toward(dx, dz, speed); else if (dist < 4.5) toward(-dx, -dz, speed * 0.7);
+        face = Math.atan2(-dx, -dz);
+        if (m.cool <= 0) { tossBone(m); m.cool = rand(2.2, 3.2); }
+      } else wander();
+    } else if (m.type === 'bush') {
+      // tiptoes up, wiggles... POOF!
+      if (m.charge > 0) {
+        m.charge -= dt;
+        m.group.userData.parts.body.rotation.z = Math.sin(m.anim * 40) * 0.15;
+        if (m.charge <= 0) {
+          if (dist < 2.2) hurt(m.x, m.z, 'POOF! 🌿 Leaves everywhere!', DAMAGE.bush);
+          burst(m.x, m.y + 0.5, m.z, ['#3e9b3e', '#2f8f3a', '#7ccf5a'], 22, 5, 0.2, 0.9);
+          sfx.poof(); removeMob(m); continue;
+        }
+      } else if (sees) { toward(dx, dz, speed); if (dist < 1.6) { m.charge = 0.9; } }
+      else wander();
+    } else if (m.type === 'wolf') {
+      if (sees) { toward(dx, dz, speed); if (touching && m.touchCool <= 0) { hurt(m.x, m.z, 'Nip! 🐺', DAMAGE.wolf); m.touchCool = 1.5; m.backoff = 3; sfx.woof(); } }
+      else if (m.backoff <= 0) wander();
+    } else if (m.type === 'creeper') {
+      const P = m.group.userData.parts;
+      if (m.fuse > 0) {
+        // hissing and blinking! run away, or click her to make her go POOF first
+        m.fuse -= dt;
+        const blink = Math.floor(m.fuse * 8) % 2 === 0;
+        P.mats.forEach(mm => mm.emissive.setHex(blink ? 0xffffff : 0x000000));
+        P.body.scale.setScalar(1 + (CREEPER_FUSE - m.fuse) / CREEPER_FUSE * 0.35);
+        face = Math.atan2(-dx, -dz);
+        if (dist > 5.5) { m.fuse = 0; P.body.scale.setScalar(1); P.mats.forEach(mm => mm.emissive.setHex(0)); }
+        else if (m.fuse <= 0) { kaboom(m); continue; }
+      } else if (sees) {
+        toward(dx, dz, speed);
+        if (dist < 2.2) { m.fuse = CREEPER_FUSE; sfx.hiss(); toast('Ssssss... 💚 RUN!', 1.4); }
+      } else wander();
+    }
+
+    moveBody(m, Math.min(dt, 0.05), mx, mz);
+    // face the way it's walking (or towards Elliot)
+    if (face === null && (mx || mz)) face = Math.atan2(-mx, -mz);
+    if (face !== null) { let diff = face - m.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); m.yaw += diff * Math.min(1, dt * 8); }
+    m.group.position.set(m.x, m.y, m.z); m.group.rotation.y = m.yaw;
+    animateMob(m, (mx || mz) ? 1 : 0);
+  }
+}
+function animateMob(m, moving) {
+  const P = m.group.userData.parts, sw = moving ? Math.sin(m.anim * 8) * 0.6 : 0;
+  if (P.legL) { P.legL.rotation.x = sw; P.legR.rotation.x = -sw; }
+  if (m.type === 'skeleton' && P.armL) { P.armL.rotation.x = -sw; P.armR.rotation.x = sw; }
+  if (m.type === 'zombie') m.group.rotation.z = Math.sin(m.anim * 3) * 0.06;      // wobbly
+  if (ANIMAL[m.type]) P.legs.forEach((l, i) => l.rotation.x = (i % 2 ? sw : -sw));
+  if (m.type === 'chicken') P.wings.forEach((w, i) => w.rotation.z = m.flee > 0 ? Math.sin(m.anim * 30) * 0.8 * (i ? 1 : -1) : 0);
+  if (m.type === 'wolf') { P.legs.forEach((l, i) => l.rotation.x = (i % 2 ? sw : -sw)); P.tail.rotation.y = Math.sin(m.anim * (m.tamed ? 14 : 4)) * 0.6; }
+  if (m.type === 'creeper' && !m.fuse) P.vines.forEach((v, i) => v.rotation.x = (i % 2 ? sw : -sw));
+  if (m.type === 'bush' && !m.charge) P.body.position.y = moving ? Math.abs(Math.sin(m.anim * 10)) * 0.12 : 0;
+}
+
+// 💚💥 the Creeper goes KA-BOOM: blows a hole, confetti everywhere
+function kaboom(m) {
+  const cx = m.x, cy = m.y + 0.7, cz = m.z, r = BOOM_RADIUS;
+  removeMob(m); sfx.boom();
+  for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++)
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+      for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) {
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy, z + 0.5 - cz) > r) continue;
+        const t = get(x, y, z); if (!t || t === BEDROCK || t === WATER) continue;
+        if (t === GEM) { gems++; updateHud(); }          // gems from a boom go straight to Elliot
+        if (t === DIAMOND) { diamonds++; updateHud(); }
+        if (t === TORCH) removeTorch(x, y, z);
+        set(x, y, z, AIR); markDirty(x, z);
+      }
+  flushDirty();
+  burst(cx, cy, cz, ['#9e9e9e', '#bdbdbd', '#eeeeee'], 30, 6, 0.4, 1.0, 3);
+  burst(cx, cy, cz, CONFETTI, 30, 7, 0.15, 1.4, 8);
+  burst(cx, cy, cz, ['#4caf50', '#2e7d32', '#ff7ad9'], 14, 6, 0.22, 1.0);
+  for (const o of mobs.slice()) if (BAD[o.type] && Math.hypot(o.x - cx, o.z - cz) < r + 0.5) poofMob(o);
+  const pd = Math.hypot(player.x - cx, player.z - cz);
+  if (pd < 1.8) hurt(cx, cz, 'KA-BOOM! 💥 Right next to her!', DAMAGE.boomNear);
+  else if (pd < r + 1.2) hurt(cx, cz, 'KA-BOOM! 💥', DAMAGE.boomFar);
+  else toast('KA-BOOM! 💥', 1.2);
+}
+
+// skeleton bones: fly in an arc, and land as a bone you can pick up
+const boneGeo = new THREE.BoxGeometry(0.5, 0.1, 0.1);
+function tossBone(m) {
+  const T = 1.0, sx = m.x, sy = m.y + 1.5, sz = m.z, tx = player.x, ty = player.y + 0.9, tz = player.z;
+  const mesh = new THREE.Mesh(boneGeo, mat(0xf4f4ea)); mesh.position.set(sx, sy, sz); scene.add(mesh);
+  boneShots.push({ m: mesh, vx: (tx - sx) / T, vy: (ty - sy) / T + 0.5 * G * 0.5 * T, vz: (tz - sz) / T, life: 4 });
+  sfx.bone();
+}
+function updateBones(dt) {
+  for (const b of boneShots.slice()) {
+    b.life -= dt; b.vy -= G * 0.5 * dt;
+    const p = b.m.position; p.x += b.vx * dt; p.y += b.vy * dt; p.z += b.vz * dt; b.m.rotation.z += dt * 10; b.m.rotation.y += dt * 6;
+    const gone = () => boneShots.splice(boneShots.indexOf(b), 1);
+    if (Math.hypot(p.x - player.x, p.y - (player.y + 0.9), p.z - player.z) < 0.8) { hurt(p.x, p.z, 'Bonk! 🦴', DAMAGE.bone); scene.remove(b.m); gone(); continue; }
+    if (solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)) || b.life <= 0) {
+      // lands on the ground: now it's a bone Elliot can pick up
+      gone(); const x = Math.floor(p.x), z = Math.floor(p.z);
+      scene.remove(b.m);
+      if (inside(x, 1, z)) dropLoot('bone', x + 0.5, dim === 'over' ? topY(x, z) + 1.1 : Math.floor(p.y) + 1.1, z + 0.5);
+    }
+  }
+}
+
+// =====================================================================
+// THE BIG GRUMPY DRAGON 🐉
+// =====================================================================
+function makeDragonActor() {
+  const g = makeDragon(); scene.add(g);
+  dragon = { group: g, hp: DRAGON_HP, awake: false, happy: false, angle: 0, cool: 3, flash: 0,
+             cx: PEAK.x, cz: PEAK.z, baseY: GROUND + 1 };
+  g.userData.owner = dragon;
+  g.position.set(dragon.cx, dragon.baseY + 1.6, dragon.cz); g.rotation.y = -Math.PI / 2;   // napping on the ground
+  updateHud();
+}
+function wakeDragon() {
+  dragon.awake = true; sfx.roar(); toast('🐉 ROAR! The Big Grumpy Dragon woke up!<br>Click him to throw 💎 gems!', 3.5);
+  if (gems === 0) setTimeout(() => toast('Dig the sparkly blocks for 💎 gems!', 3), 3600);
+  updateHud();
+}
+function updateDragon(dt, time) {
+  if (!dragon) return;
+  const g = dragon.group, P = g.userData.parts;
+  g.visible = dim === 'over'; if (dim !== 'over') return;    // the dragon lives at home, not in the Nether
+  P.wingL.rotation.z = dragon.awake || dragon.happy ? Math.sin(time * 6) * 0.6 : 0.3;
+  P.wingR.rotation.z = -P.wingL.rotation.z;
+  P.tail.rotation.y = Math.sin(time * 2) * 0.3;
+  if (dragon.flash > 0) { dragon.flash -= dt; P.mats.forEach(m => m.emissive.setHex(dragon.flash > 0 && Math.floor(dragon.flash * 12) % 2 ? 0xffffff : 0)); }
+  if (dragon.happy) {
+    // best friends! flies happy loops around Elliot
+    dragon.angle += dt * 0.8;
+    const tx = player.x + Math.cos(dragon.angle) * 7, tz = player.z + Math.sin(dragon.angle) * 7, ty = player.y + 6 + Math.sin(time * 2);
+    g.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 2));
+    g.rotation.y = Math.atan2(-(-Math.sin(dragon.angle)), -Math.cos(dragon.angle));
+    return;
+  }
+  if (!dragon.awake) { P.head.rotation.x = 0.3 + Math.sin(time) * 0.05; return; }   // sleepy breathing
+  P.head.rotation.x = 0;
+  // flies in a big circle over Dragon Peak
+  dragon.angle += dt * 0.45;
+  const tx = dragon.cx + Math.cos(dragon.angle) * 9, tz = dragon.cz + Math.sin(dragon.angle) * 7, ty = dragon.baseY + 8 + Math.sin(time * 1.5) * 1.2;
+  g.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 1.5));
+  // look towards Elliot
+  const want = Math.atan2(-(player.x - g.position.x), -(player.z - g.position.z));
+  let diff = want - g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); g.rotation.y += diff * Math.min(1, dt * 3);
+  // puffs a slow fireball now and then (easy to dodge!)
+  dragon.cool -= dt;
+  if (dragon.cool <= 0 && Math.hypot(player.x - PEAK.x, player.z - PEAK.z) < PEAK.r + 6 && !napping) { dragon.cool = rand(3, 4.5); spitFire(); }
+}
+const fireGeo = new THREE.SphereGeometry(0.45, 10, 8), fireMat = new THREE.MeshBasicMaterial({ color: 0xff8a00 });
+function spitFire() {
+  const head = new THREE.Vector3(); dragon.group.userData.parts.head.getWorldPosition(head);
+  const target = new THREE.Vector3(player.x, player.y + 0.9, player.z), v = target.sub(head).normalize().multiplyScalar(7);
+  const m = new THREE.Mesh(fireGeo, fireMat); m.position.copy(head); scene.add(m);
+  fireballs.push({ m, v, life: 6 }); sfx.fire();
+}
+function updateFire(dt) {
+  for (const f of fireballs.slice()) {
+    f.life -= dt; f.m.position.addScaledVector(f.v, dt); f.m.scale.setScalar(1 + Math.sin(f.life * 20) * 0.1);
+    if (Math.random() < 0.4) burst(f.m.position.x, f.m.position.y, f.m.position.z, ['#ffeb3b', '#ff5722'], 1, 0.5, 0.15, 0.4, -2);
+    const p = f.m.position, done = () => { scene.remove(f.m); fireballs.splice(fireballs.indexOf(f), 1); };
+    if (Math.hypot(p.x - player.x, p.y - (player.y + 0.9), p.z - player.z) < 0.95) { hurt(p.x, p.z, 'Hot hot hot! 🔥', DAMAGE.fire); done(); continue; }
+    if (f.life <= 0 || solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z))) { burst(p.x, p.y, p.z, ['#ff8a00', '#ffeb3b', '#9e9e9e'], 10, 3, 0.18, 0.6); done(); }
+  }
+}
+
+// 💎 throwing gems at the dragon
+const gemGeo = new THREE.OctahedronGeometry(0.28), gemMat = new THREE.MeshBasicMaterial({ color: 0x4ff0ff });
+function throwGem() {
+  if (!dragon || dragon.happy) return;
+  if (!dragon.awake) { toast('Shhh... he\'s asleep. Walk to Dragon Peak! 🐉', 2); return; }
+  if (gems <= 0) { toast('No gems! Dig the sparkly blocks 💎', 2); return; }
+  if (dragon.group.position.distanceTo(eye()) > 45) { toast('Get closer to the dragon! 🐉', 1.5); return; }
+  gems--; updateHud(); sfx.throw();
+  const m = new THREE.Mesh(gemGeo, gemMat); m.position.copy(eye()); scene.add(m);
+  shots.push({ m, life: 4 });
+}
+function updateShots(dt) {
+  for (const s of shots.slice()) {
+    s.life -= dt; s.m.rotation.y += dt * 12;
+    const target = dragon.group.position, to = target.clone().sub(s.m.position), d = to.length();
+    s.m.position.addScaledVector(to.normalize(), Math.min(d, 24 * dt));    // gems always find the dragon
+    if (d < 1.8 || s.life <= 0) { scene.remove(s.m); shots.splice(shots.indexOf(s), 1); if (d < 1.8) boopDragon(); }
+  }
+}
+function boopDragon() {
+  if (dragon.happy) return;
+  dragon.hp--; dragon.flash = 0.6; sfx.boop();
+  const p = dragon.group.position; burst(p.x, p.y + 1, p.z, ['#4ff0ff', '#ff7ad9', '#ffffff'], 18, 6, 0.25, 0.8);
+  if (dragon.hp > 0) toast(`BOOP! 💥 ${['A little less grumpy!', 'He\'s almost smiling!', 'Keep going!', 'BOOP BOOP!'][dragon.hp % 4]}`, 1.6);
+  updateHud();
+  if (dragon.hp <= 0) dragonFriend();
+}
+function dragonFriend() {
+  dragon.happy = true; won = true;
+  const P = dragon.group.userData.parts;
+  P.mats[0].color.setHex(0xff8fd0); P.mats[1].color.setHex(0xffd0ec);
+  P.brows.forEach(b => b.rotation.z = 0); P.smile.visible = true;
+  fireballs.forEach(f => scene.remove(f.m)); fireballs = [];
+  sfx.win();
+  // confetti everywhere!
+  let n = 0; const iv = setInterval(() => {
+    burst(player.x + rand(-4, 4), player.y + rand(4, 7), player.z + rand(-4, 4), CONFETTI, 30, 4, 0.14, 2.5, 3);
+    if (++n > 8) clearInterval(iv);
+  }, 250);
+  setTimeout(() => { if (document.pointerLockElement) document.exitPointerLock(); $('winScreen').classList.remove('hidden'); }, 1600);
+  updateHud();
+}
+
+// =====================================================================
+// HUD AND HOTBAR
+// =====================================================================
+function updateHud() {
+  let h = '';
+  for (let i = 0; i < MAX_HEARTS; i++)
+    h += hearts >= i + 1 ? '❤️' : hearts >= i + 0.5 ? '<span class="half"><span>❤️</span>🤍</span>' : '🤍';
+  $('hearts').innerHTML = h;
+  $('gems').textContent = '💎 ' + gems;
+  $('bones').textContent = '🦴 ' + bones;
+  $('leather').textContent = '🟫 ' + leather; $('leather').style.display = leather ? '' : 'none';
+  $('powder').textContent = '💥 ' + gunpowder; $('powder').style.display = gunpowder ? '' : 'none';
+  $('diamonds').textContent = '🔷 ' + diamonds; $('diamonds').style.display = diamonds ? '' : 'none';
+  $('iron').textContent = '🔩 ' + iron; $('iron').style.display = iron ? '' : 'none';
+  $('flint').textContent = '🪨 ' + flint; $('flint').style.display = flint ? '' : 'none';
+  const tier = t => ({ wood: '🟫', stone: '⬜', leather: '🟫', diamond: '🔷' })[t];
+  $('gear').innerHTML = (sword ? '🗡️' + tier(sword) : '') + (sword && armor ? ' ' : '') + (armor ? '🛡️' + tier(armor) : '');
+  $('gear').style.display = sword || armor ? '' : 'none';
+  $('boomBtn').style.display = boomPick ? '' : 'none'; $('boomBtn').classList.toggle('on', boomOn);
+  if (dragon) {
+    $('dragonBar').style.display = dragon.awake && !dragon.happy ? 'block' : 'none';
+    $('grump').textContent = '😠'.repeat(Math.max(0, dragon.hp));
+  }
+}
+function drawHotbar() {
+  const hb = $('hotbar'); hb.innerHTML = '';
+  const have = ITEM_ORDER.filter(t => items[t]);
+  if (!have.length) { hb.innerHTML = '<div class="empty">⛏️ Dig blocks to collect them!</div>'; return; }
+  have.forEach((t, i) => {
+    const s = document.createElement('div'); s.className = 'slot' + (t === selected ? ' sel' : '');
+    s.style.backgroundImage = `url(${ICONS[t]})`; s.innerHTML = `<b>${items[t]}</b>`;
+    s.title = (i + 1) + '';
+    s.addEventListener('pointerdown', e => { e.stopPropagation(); selected = t; drawHotbar(); if (TOUCH) setMode('build'); });
+    hb.appendChild(s);
+  });
+}
+function pickSlot(n) { const have = ITEM_ORDER.filter(t => items[t]); if (have[n]) { selected = have[n]; drawHotbar(); } }
+function setMode(m) { mode = m; $('tMode').textContent = m === 'dig' ? '⛏️' : '🧱'; $('tMode').classList.toggle('on', m === 'build'); }
+
+// =====================================================================
+// CONTROLS
+// =====================================================================
+const locked = () => document.pointerLockElement === canvas;
+// If the browser won't let us grab the mouse (some embedded previews), fall back to
+// "hold the mouse button and drag to look, click to dig/build", just like a tablet.
+let noLock = false;
+function grabMouse() {
+  if (TOUCH || noLock) return;
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { noLock = true; $('paused').style.display = 'none'; }); }
+  catch (e) { noLock = true; }
+}
+const playing = () => started && !won && !napping && !sleeping && !craftOpen;
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (!started) return;
+  if (craftOpen && e.code !== 'KeyE' && e.code !== 'Escape') return;
+  if (e.code === 'KeyC') toggleCam();
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyG' || e.code === 'KeyF') throwGem();
+  if (e.code === 'KeyP') toggleBoom();
+  if (e.code === 'KeyE') craftOpen ? closeCraft() : openCraft(false);
+  if (e.code === 'Escape' && craftOpen) closeCraft();
+  if (e.code.startsWith('Digit')) pickSlot(+e.code.slice(5) - 1);
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', e => {
+  if (!playing()) return;
+  const have = ITEM_ORDER.filter(t => items[t]); if (!have.length) return;
+  const i = have.indexOf(selected); selected = have[(i + (e.deltaY > 0 ? 1 : -1) + have.length) % have.length]; drawHotbar();
+}, { passive: true });
+
+// mouse: click to grab the mouse, then move to look, left = dig, right = build
+document.addEventListener('mousemove', e => {
+  if (!locked() || !playing()) return;
+  yaw -= e.movementX * 0.0025; pitch = clamp(pitch - e.movementY * 0.0025, -1.55, 1.55);
+});
+document.addEventListener('pointerlockchange', () => { $('paused').style.display = (!locked() && playing() && !TOUCH && !noLock) ? 'block' : 'none'; });
+
+// touch: drag to look, quick tap to dig/build where you tapped
+const look = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0 };
+canvas.addEventListener('pointerdown', e => {
+  if (!playing()) return;
+  initAudio();
+  if (e.pointerType === 'mouse' && !noLock) {
+    if (!locked()) { grabMouse(); return; }
+    const how = e.button === 2 ? 'build' : 'dig';
+    act(camera.position.clone(), lookDir(), how);
+    return;
+  }
+  if (look.id !== null) return;
+  look.id = e.pointerId; look.btn = e.button; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== look.id) return;
+  yaw -= (e.clientX - look.x) * 0.006; pitch = clamp(pitch - (e.clientY - look.y) * 0.006, -1.55, 1.55);
+  look.x = e.clientX; look.y = e.clientY;
+});
+const endLook = e => {
+  if (e.pointerId !== look.id) return;
+  look.id = null;
+  if (Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 14 && performance.now() - look.t < 400 && playing()) {
+    rc.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+    act(rc.ray.origin.clone(), rc.ray.direction.clone(), look.btn === 2 ? 'build' : mode);
+  }
+};
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', e => { if (e.pointerId === look.id) look.id = null; });
+
+// on-screen buttons (hold to walk)
+const holdBtn = (id, code) => {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); keys[code] = true; b.classList.add('on'); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { keys[code] = false; b.classList.remove('on'); }));
+};
+holdBtn('tUp', 'KeyW'); holdBtn('tDown', 'KeyS'); holdBtn('tLeft', 'KeyA'); holdBtn('tRight', 'KeyD'); holdBtn('tJump', 'Space');
+$('tMode').addEventListener('pointerdown', e => { e.preventDefault(); setMode(mode === 'dig' ? 'build' : 'dig'); toast(mode === 'dig' ? '⛏️ Dig mode' : '🧱 Build mode', 1); });
+$('tGem').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); throwGem(); });
+
+// =====================================================================
+// 🛠️ CRAFTING  (grown-ups: add new recipes to this list!)
+//   table: true means you need to use a crafting table to make it
+// =====================================================================
+const RECIPES = [
+  { makes: PLANKS, count: 4, needs: { [WOOD]: 1 },               table: false, name: 'Oak Planks' },
+  { makes: TABLE,  count: 1, needs: { [PLANKS]: 4 },             table: false, name: 'Crafting Table' },
+  { makes: BED,    count: 1, needs: { [WOOL]: 3, [PLANKS]: 3 },  table: true,  name: 'Bed' },
+  { makes: 'sword:wood',    needs: { [PLANKS]: 2, [WOOD]: 1 },   table: true, name: 'Wooden Sword',  icon: '🗡️' },
+  { makes: 'sword:stone',   needs: { [STONE]: 2, [PLANKS]: 1 },  table: true, name: 'Stone Sword',   icon: '🗡️' },
+  { makes: 'sword:diamond', needs: { diamond: 2, [PLANKS]: 1 },  table: true, name: 'Diamond Sword', icon: '🗡️' },
+  { makes: 'armor:leather', needs: { leather: 4 },               table: true, name: 'Leather Armor', icon: '🛡️' },
+  { makes: 'armor:diamond', needs: { diamond: 5 },               table: true, name: 'Diamond Armor', icon: '🛡️' },
+  { makes: TORCH,   count: 4, needs: { [PLANKS]: 1 },           table: false, name: 'Torches' },
+  { makes: CUSHION, count: 2, needs: { [WOOL]: 2 },             table: false, name: 'Cushions' },
+  { makes: FLINT_STEEL, count: 1, needs: { iron: 1, flint: 1 },   table: false, name: 'Flint and Steel' },
+  { makes: 'tool:boompick', needs: { gunpowder: 3, [PLANKS]: 2 }, table: true, name: 'Exploding Pickaxe', icon: '⛏️' },
+];
+// how many of something Elliot has (blocks are numbers, other things have names)
+function haveOf(k) { return k === 'leather' ? leather : k === 'diamond' ? diamonds : k === 'gunpowder' ? gunpowder : k === 'iron' ? iron : k === 'flint' ? flint : (items[k] || 0); }
+function spend(k, n) {
+  if (k === 'leather') leather -= n; else if (k === 'diamond') diamonds -= n; else if (k === 'gunpowder') gunpowder -= n; else if (k === 'iron') iron -= n; else if (k === 'flint') flint -= n;
+  else { items[k] -= n; if (!items[k]) delete items[k]; }
+}
+const NEED_ICON = { leather: '<span class="emo">🟫</span>', diamond: '<span class="emo">🔷</span>', gunpowder: '<span class="emo">💥</span>', iron: '<span class="emo">🔩</span>', flint: '<span class="emo">🪨</span>' };
+const GEAR_COLOR = { wood: '#b8864b', stone: '#9e9e9e', diamond: '#4ff0ff', leather: '#8b5a2b', boompick: '#ff9800' };
+function tableNearby() {
+  for (let x = Math.floor(player.x) - 4; x <= player.x + 4; x++) for (let y = Math.floor(player.y) - 3; y <= player.y + 4; y++)
+    for (let z = Math.floor(player.z) - 4; z <= player.z + 4; z++) if (get(x, y, z) === TABLE) return true;
+  return false;
+}
+function openCraft(atTable) {
+  if (!started || won || napping || sleeping) return;
+  craftOpen = true; craftAtTable = atTable || tableNearby();
+  for (const k in keys) keys[k] = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('paused').style.display = 'none';
+  drawRecipes(); $('craftScreen').classList.remove('hidden');
+}
+function closeCraft() {
+  craftOpen = false; $('craftScreen').classList.add('hidden');
+  if (!TOUCH && !noLock) $('paused').style.display = 'block';
+}
+function drawRecipes() {
+  const box = $('recipes'); box.innerHTML = '';
+  RECIPES.forEach(r => {
+    const locked = r.table && !craftAtTable;
+    const enough = Object.keys(r.needs).every(t => haveOf(t) >= r.needs[t]);
+    const [gearKind, gearTier] = typeof r.makes === 'string' ? r.makes.split(':') : [];
+    const owned = (gearKind && (gearKind === 'tool' ? boomPick : (gearKind === 'sword' ? sword : armor) === gearTier)) || (r.makes === FLINT_STEEL && !!items[FLINT_STEEL]);
+    const row = document.createElement('div'); row.className = 'recipe' + (locked ? ' locked' : '');
+    const need = Object.keys(r.needs).map(t => {
+      const have = haveOf(t), pic = NEED_ICON[t] || `<img src="${ICONS[t]}" title="${BLOCK_NAME[t] || ''}">`;
+      return `<span class="${have >= r.needs[t] ? '' : 'no'}">${r.needs[t]} × ${pic} (${have})</span>`;
+    }).join(' + ');
+    const resultPic = r.icon ? `<span class="gicon" style="background:${GEAR_COLOR[gearTier]}">${r.icon}</span>` : `<img src="${ICONS[r.makes]}">`;
+    row.innerHTML = `${resultPic}<div class="what">${r.count > 1 ? r.count + ' ' : ''}${r.name}
+      <div class="need">${need}</div>${locked ? '<div class="need">🛠️ Needs a crafting table</div>' : ''}</div>`;
+    const btn = document.createElement('button'); btn.className = 'big'; btn.textContent = owned ? '✔ Got it' : 'Make!';
+    btn.disabled = locked || !enough || owned;
+    btn.addEventListener('click', () => craft(r));
+    row.appendChild(btn); box.appendChild(row);
+  });
+  $('craftNote').innerHTML = craftAtTable ? '🛠️ You\'re at a crafting table: you can make <b>everything</b>!'
+    : '💡 Make a 🛠️ crafting table, put it down and click it to make more things!';
+}
+function craft(r) {
+  for (const t in r.needs) spend(t, r.needs[t]);
+  if (typeof r.makes === 'string') {                     // ⚔️ / 🛡️ Elliot puts it on straight away
+    const [kind, tier] = r.makes.split(':');
+    if (kind === 'tool') { boomPick = true; boomOn = true; }
+    else if (kind === 'sword') sword = tier; else armor = tier;
+    updateGearModel(); updateHud();
+    toast(`${r.icon} ${r.name}! ${kind === 'tool' ? 'Dig something... KA-BOOM! 💥 (⛏️💥 button turns it off)' : kind === 'sword' ? 'Bonk those bad guys!' : 'Bad guys hurt less now!'}`, 3);
+  } else { items[r.makes] = (items[r.makes] || 0) + r.count; selected = r.makes; }
+  if (r.makes === TORCH) toast('🔥 Torches! Put them in caves to light them up!', 3);
+  if (r.makes === CUSHION) toast('🛋️ Cushions! Put one down and click it to sit on it!', 3);
+  if (r.makes === FLINT_STEEL) toast('🔥 Flint and steel! Pick it, then build into the middle of an ⬛ obsidian square!', 4);
+  tone(520, 0.1, 'square', 0.15, 780); tone(780, 0.15, 'triangle', 0.2, null, 0.1);
+  drawHotbar(); drawRecipes();
+}
+function toggleBoom() {
+  if (!boomPick) return;
+  boomOn = !boomOn; updateGearModel(); updateHud();
+  toast(boomOn ? '⛏️💥 Exploding pickaxe ON!' : '⛏️ Normal digging', 1.2);
+}
+$('boomBtn').addEventListener('click', toggleBoom);
+$('craftBtn').addEventListener('click', () => craftOpen ? closeCraft() : openCraft(false));
+$('craftClose').addEventListener('click', closeCraft);
+
+function toggleCam() { thirdPerson = !thirdPerson; toast(thirdPerson ? '📷 See Elliot' : '👀 Elliot\'s eyes', 1); }
+function toggleMute() { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; }
+$('camBtn').addEventListener('click', toggleCam);
+$('mute').addEventListener('click', toggleMute);
+
+$('howto').innerHTML = TOUCH
+  ? '👆 <b>Drag</b> to look around. ▲ ▼ to walk, ◀ ▶ to turn, ⬆ to jump.<br>👆 <b>Tap a block</b> to dig it. Press ⛏️ to switch to 🧱 build. 💎 throws a gem! 🛠️ = crafting.'
+  : '🖱️ <b>Mouse</b> to look around. <b>▲ ▼</b> (or W S) to walk, <b>◀ ▶</b> (or A D) to turn, <b>Space</b> to jump.<br>🖱️ <b>Left click</b> = dig, <b>right click</b> = build. <b>G</b> = throw a 💎 gem. <b>E</b> = 🛠️ crafting. <b>P</b> = ⛏️💥 on/off. <b>C</b> = camera.';
+function showTouchUI() { TOUCH = true; document.body.classList.add('touch'); $('touch').style.display = 'block'; $('cross').style.display = 'none'; $('paused').style.display = 'none'; }
+if (TOUCH) showTouchUI(); else $('cross').style.display = 'block';
+// a laptop with a touch screen: switch to the big buttons the first time someone touches it
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !TOUCH) showTouchUI(); }, true);
+
+function startPlaying() {
+  initAudio(); started = true; won = false;
+  ['startScreen', 'winScreen'].forEach(id => $(id).classList.add('hidden'));
+  grabMouse();
+  toast('☀️ 20 minutes until night! Chop 🪵 trees and find 🐑 sheep!', 4);
+}
+$('playBtn').addEventListener('click', startPlaying);
+$('againBtn').addEventListener('click', () => { newGame(); startPlaying(); });
+$('keepBtn').addEventListener('click', () => {
+  $('winScreen').classList.add('hidden'); won = false;   // dragon stays happy and flies with Elliot
+  grabMouse();
+  toast('🧱 Build anything you want! 🐉💜', 2.5);
+});
+
+// =====================================================================
+// SKY COLOUR changes as you walk through the lands
+// =====================================================================
+const SKY = [new THREE.Color(0x87ceeb), new THREE.Color(0xffd9a0), new THREE.Color(0xd6ecff), new THREE.Color(0x9a7ae0)];
+let caveDark = 0; const CAVE_SKY = new THREE.Color(0x1a1a22);
+const skyLand = new THREE.Color(0x87ceeb), sky = new THREE.Color(), NIGHT_SKY = new THREE.Color(0x141a3a);
+const NETHER_SKY = new THREE.Color(0x5a1010);
+function updateSky() {
+  $('me').style.left = `calc(12px + (100% - 24px) * ${clamp(player.x / WX, 0, 1)})`;
+  if (dim === 'nether') { scene.background = NETHER_SKY; scene.fog.color.copy(NETHER_SKY); return; }
+  skyLand.lerp(SKY[biomeAt(Math.floor(player.x), Math.floor(player.z))], 0.03);   // slowly change to the land's colour
+  sky.copy(skyLand);
+  sky.lerp(NIGHT_SKY, clamp((1 - light) / 0.5, 0, 1) * 0.85);
+  // 🕳️ deep in a cave, the far-away haze is cave-dark instead of sky blue
+  const deep = heightAt(Math.floor(player.x), Math.floor(player.z)) - 3 - player.y;
+  caveDark = caveDark + (clamp(deep / 4, 0, 1) - caveDark) * 0.05;
+  sky.lerp(CAVE_SKY, caveDark * 0.9);
+  scene.background = sky; scene.fog.color.copy(sky);
+  $('me').style.left = `calc(12px + (100% - 24px) * ${clamp(player.x / WX, 0, 1)})`;
+}
+
+// =====================================================================
+// MAIN LOOP
+// =====================================================================
+makeClouds();
+newGame();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const time = now / 1000;
+  if (playing() || (started && won)) {
+    if (!won || dragon.happy) updatePlayer(dt);
+    updateClock(dt); updateSpawns(dt); updateMobs(dt); updateBones(dt); updatePickups(dt); updateShots(dt); updateFire(dt);
+  }
+  updateLight();
+  updateDragon(dt, time); flickerTorches(time);
+  updateBits(dt);
+  clouds.forEach(c => {           // clouds drift along and stay around Elliot
+    c.position.x += dt * 0.6;
+    if (c.position.x > player.x + 70) c.position.x -= 140; if (c.position.x < player.x - 70) c.position.x += 140;
+    if (c.position.z > player.z + 70) c.position.z -= 140; if (c.position.z < player.z - 70) c.position.z += 140;
+  });
+  updateChunks(); updateCamera(); updateHighlight(); updateSky();
+  if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').style.opacity = 0; }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
