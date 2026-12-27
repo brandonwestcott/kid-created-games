@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Elliot's Car Launch</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/" } }</script>
+</head>
+<body>
+<canvas id="game" aria-label="Elliot's Car Launch game"></canvas>
+
+<div id="hud">
+  <div id="wallet" class="pill"><i class="coin"></i><b id="coins">0</b></div>
+  <div id="corner">
+    <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
+    <button id="reset" class="round" aria-label="Settings and resume code">⚙️</button>
+    <a href="../index.html" class="round" aria-label="All games">🏠</a>
+  </div>
+  <div id="metres"></div>
+  <div id="banner"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="menu">
+  <div id="title"><span id="carName"></span><small id="bestText"></small></div>
+  <div id="start">PULL BACK TO LAUNCH!</div>
+  <div id="cards">
+    <button class="card sling" data-kind="sling">
+      <span class="level"></span><span class="name">Slingshot</span>
+      <span class="art"><svg viewBox="0 0 100 100"><path d="M50 95V60M50 62C28 58 26 40 26 22M50 62C72 58 74 40 74 22" fill="none" stroke="#8a5530" stroke-width="13" stroke-linecap="round"/><path id="bandArt" d="M26 24Q50 74 74 24" fill="none" stroke="#ff5a4d" stroke-width="7" stroke-linecap="round"/></svg></span>
+      <span class="pips"></span><span class="cost"><i class="coin"></i><b></b></span>
+    </button>
+    <button class="card car" data-kind="car">
+      <span class="level"></span><span class="name">Car</span>
+      <span class="art"><canvas id="carArt" width="200" height="200"></canvas></span>
+      <span class="pips"></span><span class="cost"><i class="coin"></i><b></b></span>
+    </button>
+    <button class="card income" data-kind="income">
+      <span class="level"></span><span class="name">Coins</span>
+      <span class="art money"><i class="coin big"></i><em id="incomeText"></em></span>
+      <span class="pips"></span><span class="cost"><i class="coin"></i><b></b></span>
+    </button>
+  </div>
+</div>
+
+<div id="stick"><i></i></div>
+
+<div id="result" class="hide">
+  <div class="panel">
+    <div id="newRecord">⭐ NEW RECORD! ⭐</div>
+    <div id="resMetres"></div>
+    <div id="resCoins"><i class="coin big"></i><b></b></div>
+    <button id="next">GO AGAIN!</button>
+  </div>
+</div>
+
+<div id="evolve" class="hide"><b></b></div>
+<div id="iris"></div>
+
+<div id="grownup" class="hide">
+  <div class="panel">
+    <h2>Resume code</h2>
+    <p>Type this on another device to bring your upgrades with you.</p>
+    <div class="row"><b id="code"></b><button id="codeCopy">Copy</button></div>
+    <div class="row"><input id="codeIn" aria-label="Type a resume code" placeholder="Got a code?" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="codeLoad" disabled>Load</button></div>
+    <p id="codeNote" role="status"></p>
+    <button id="keep">Keep playing</button>
+    <hr>
+    <h3>Grown-ups: start over</h3>
+    <p>Start over from the very beginning? All coins, upgrades and records will be erased.</p>
+    <p><label for="sum">To confirm, what is <b id="sumText"></b>?</label> <input id="sum" inputmode="numeric" autocomplete="off"></p>
+    <button id="wipe" class="danger">Erase and start over</button>
+    <p class="credit">Car: simplified from <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> by Eric Chadwick, © Darmstadt Graphics Group GmbH, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scenery: Kenney (CC0).</p>
+  </div>
+</div>
+
+<div id="loading"><h1>Elliot's<br>Car Launch</h1><div class="bar"><i></i></div><p id="loadText">Getting the cars ready…</p></div>
+
+<script>
+  // If a file fails to download, say so instead of loading forever.
+  addEventListener('error', e => { if (e.target.tagName === 'SCRIPT') document.getElementById('loadText').innerHTML = location.protocol === 'file:' ? 'This game needs to be opened from the website, not straight from the file.' : 'Oh no, something did not download. <button onclick="location.reload()" style="padding:.4em 1em;border-radius:12px;color:#22304f">Try again</button>'; }, true);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
