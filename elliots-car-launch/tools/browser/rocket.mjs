@@ -28,6 +28,6 @@ ok('fires', await rocket() === 'on' && await look() === 'on'); await p.waitForTi
 await p.waitForFunction(() => carGame.sim.rocket === 'used'); await p.waitForTimeout(50); ok('gone after burning out', await look() === 'hide'); await p.keyboard.press('ArrowUp'); ok('only once', await rocket() === 'used');
 await p.evaluate(() => carGame.sim.finish()); await isMode('result'); await p.waitForTimeout(2300); await shot('result');
 await p.click('#next'); await isMode('menu'); await p.waitForTimeout(800); ok('next run starts without one', await rocket() === 'none' && await look() === 'get');
-const code = await p.evaluate(() => { document.getElementById('reset').click(); return document.getElementById('code').textContent; }); ok('resume code has the rocket', code.length === 17, code); await p.waitForTimeout(500); await shot('code');
+const code = await p.evaluate(() => { document.getElementById('reset').click(); return document.getElementById('code').textContent; }); ok('resume code has the rocket', code[4] === 'B', code); await p.waitForTimeout(500); await shot('code');
 await p.fill('#codeIn', ''); await p.click('#codeIn'); await p.keyboard.type(code.replaceAll('-', '').toLowerCase()); await p.evaluate(() => { carGame.data.levels.rocket = 1; }); await p.click('#codeLoad'); ok('and loads it', await p.evaluate(() => carGame.data.levels.rocket) === 2);
 ok('no errors', !errs.length, errs.join()); await b.close();

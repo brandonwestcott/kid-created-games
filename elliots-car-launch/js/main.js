@@ -234,9 +234,9 @@ function loadCode() {
 }
 // Puts the dashes in while typing, and keeps the cursor next to the same letter
 function tidyCode() {
-  const el = $('codeIn'), clean = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14);
-  const n = clean(el.value.slice(0, el.selectionStart)).length, text = (clean(el.value).match(/.{1,4}/g) || []).join('-');
-  if (text !== el.value) { el.value = text; const at = n + Math.floor(Math.max(0, n - 1) / 4); el.setSelectionRange(at, at); }
+  const el = $('codeIn'), clean = t => t.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 14);
+  const n = clean(el.value.slice(0, el.selectionStart)).length, text = (clean(el.value).match(/.{1,3}/g) || []).join('-');
+  if (text !== el.value) { el.value = text; const at = n + Math.floor(Math.max(0, n - 1) / 3); el.setSelectionRange(at, at); }
   checkCode();
 }
 $('codeIn').addEventListener('input', tidyCode); $('codeLoad').addEventListener('click', loadCode);

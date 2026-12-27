@@ -65,8 +65,9 @@ Plain JavaScript modules, no build step. three.js 0.188.0 and Rapier 0.21.0 (phy
 - **Rocket:** `sim.rocket` goes `none` -> `ready` -> `on` -> `used`. Constants are in `ROCKET` in `sim.js`, burn time in `stats`, unlock level in
   `ROCKET_AT`. Until it slows down again, the car follows the road by itself and skims over water. Keep that: without it, early
   rockets flew off the first bend into a river and went *less* far. Fire with the button, Space or Up.
-- **Resume code:** 12 letters, or 14 once the rocket is upgraded (big or small, dashes appear by themselves), no vowels: two per level (slingshot, car, coins), four for the best distance,
-  two check letters. Coins are not carried. Loading keeps whichever best distance is longer. Old 8-character codes no longer work.
+- **Resume code:** 9 letters like `CFB-AAB-ACH` (big or small, dashes appear by themselves). In order: one letter per level (slingshot, car, coins, rocket; A=1),
+  one per level for how many 26s to add (A=0), and one for the best distance in steps of (sum of levels x 4 m), rounded down. No typo check; the levels show
+  before loading. Coins are not carried. Loading keeps whichever best distance is longer. Older 12 and 14 letter codes still load.
 
 ## Balance right now
 

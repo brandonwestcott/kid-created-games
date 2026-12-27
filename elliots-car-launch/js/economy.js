@@ -69,27 +69,33 @@ export function short(n) {
 }
 
 // ---------- resume code ----------
-// Carries the three upgrade levels and the best distance to another device, e.g. "BGBG-BFBC-CVDX". Not secret, just handy.
-// Letters only, big or small. No vowels, so it never spells a word and I/O can't be mistaken for 1/0:
-// 2 letters per level + 4 for the distance in metres + 2 to catch typos.
-// Once the rocket is upgraded its level goes in too (14 letters). Without it the code is the older 12 letters, which still work.
-const ABC = 'BCDFGHJKLMNPQRSTVWXYZ', ORDER = ['sling', 'car', 'income'], N = ABC.length;
-const MAX_LEVEL = N ** 2 - 1, MAX_BEST = N ** 4 - 1;      // 440 and 194,480 m
-const letters = (n, size) => { let t = ''; while (size--) { t = ABC[n % N] + t; n = Math.floor(n / N); } return t; };
-const number = t => [...t].reduce((n, x) => n * N + ABC.indexOf(x), 0);
-// Each place has its own weight and 439 is prime, so one wrong letter or two swapped letters always shows.
-const check = t => letters([...t].reduce((n, x, i) => n + ABC.indexOf(x) * (i * 17 + 5), 7) % 439, 2);
+// Carries the four upgrade levels and roughly the best distance to another device, e.g. "CFB-AAB-ACH". Not secret, just handy.
+// Letters only (easy on a tablet), big or small, shown in threes. Without the dashes, CFBAABACH, the order is slingshot, car, coins, rocket:
+//   CFBA  one letter per upgrade, A=1 ... Z=26
+//   ABAC  how many 26s to add to each, A=0 ... Z=25, so car F+B = 6 + 26 = level 32
+//   H     best distance, A=0 ... Z=25: this many steps of (all four levels added up) x 4 m. Rounded down, so never further than the real one.
+const ORDER = ['sling', 'car', 'income', 'rocket'], BEST_STEP = 4, MAX_LEVEL = 26 * 26;
+const letter = n => String.fromCharCode(65 + n), value = x => x.charCodeAt(0) - 65;
+const bestStep = levels => ORDER.reduce((n, k) => n + levels[k], 0) * BEST_STEP;
 export function makeCode({ levels, best }) {
-  const t = ORDER.map(k => letters(Math.min(levels[k], MAX_LEVEL), 2)).join('') + letters(Math.min(Math.floor(best), MAX_BEST), 4)
-    + (levels.rocket > 1 ? letters(Math.min(levels.rocket, MAX_LEVEL), 2) : '');
-  return (t + check(t)).match(/.{1,4}/g).join('-');
+  const l = Object.fromEntries(ORDER.map(k => [k, Math.min(levels[k], MAX_LEVEL)])), all = f => ORDER.map(k => letter(f(l[k] - 1))).join('');
+  return (all(n => n % 26) + all(n => Math.floor(n / 26)) + letter(Math.min(25, Math.floor(best / bestStep(l))))).match(/.{3}/g).join('-');
 }
-// Gives back { levels: { sling, car, income, rocket }, best }, or null if the code has a mistake in it.
+// Gives back { levels: { sling, car, income, rocket }, best }, or null if it is not a whole code.
 export function readCode(text) {
-  const c = text.toUpperCase().replace(/[\s-]/g, ''), t = c.slice(0, -2);
-  if ((c.length !== 12 && c.length !== 14) || [...c].some(x => !ABC.includes(x)) || check(t) !== c.slice(-2)) return null;
-  const l = [0, 2, 4].map(i => number(t.slice(i, i + 2))), rocket = t.length > 10 ? number(t.slice(10)) : 1;
-  return l.some(x => x < 1) || rocket < 1 ? null : { levels: { ...Object.fromEntries(ORDER.map((k, i) => [k, l[i]])), rocket }, best: number(t.slice(6, 10)) };
+  const c = text.toUpperCase().replace(/[\s-]/g, '');
+  if (!/^[A-Z]{9}$/.test(c)) return readOldCode(c);
+  const levels = Object.fromEntries(ORDER.map((k, i) => [k, value(c[i]) + 1 + value(c[i + 4]) * 26]));
+  return { levels, best: value(c[8]) * bestStep(levels) };
+}
+// Older codes had 12 letters, or 14 with a rocket level: 2 per level, 4 for the exact distance, 2 to catch typos. No vowels.
+const ABC = 'BCDFGHJKLMNPQRSTVWXYZ', number = t => [...t].reduce((n, x) => n * ABC.length + ABC.indexOf(x), 0);
+function readOldCode(c) {
+  const t = c.slice(0, -2);
+  if ((c.length !== 12 && c.length !== 14) || [...c].some(x => !ABC.includes(x))) return null;
+  if ([...t].reduce((n, x, i) => n + ABC.indexOf(x) * (i * 17 + 5), 7) % 439 !== number(c.slice(-2))) return null;
+  const [sling, car, income] = [0, 2, 4].map(i => number(t.slice(i, i + 2))), rocket = t.length > 10 ? number(t.slice(10)) : 1;
+  return Math.min(sling, car, income, rocket) < 1 ? null : { levels: { sling, car, income, rocket }, best: number(t.slice(6, 10)) };
 }
 
 const KEY = 'elliots-car-launch-v1';
