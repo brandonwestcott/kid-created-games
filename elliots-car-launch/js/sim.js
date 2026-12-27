@@ -3,11 +3,13 @@
 //
 // The slingshot gives one big push and the hills do the rest, until the car gets an engine: that holds its speed
 // up until the fuel runs out. After that it is back to coasting.
+// A rocket (earned before the launch, one per run) is lit by the player and blasts until it burns out.
 import { CHUNK, ROAD, DECK, clamp } from './track.js';
 
 export const STEP = 1 / 60;
 export const G = 16;                 // a bit stronger than real gravity: feels punchy
 export const PULL = 7;               // metres you can pull back
+const ROCKET = { push: 24, top: 78, lift: .75 };   // acceleration, speed it stops pushing at, how much of gravity it cancels in the air
 const WHEEL = { r: .55, x: .9, z: 1.22, y: -.05, rest: .36 };
 export const RIDE = .9;              // height of the car's middle above the road
 const yawQ = a => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) });
@@ -46,6 +48,7 @@ export class Sim {
       this.car.setWheelSuspensionCompression(i, 5); this.car.setWheelSuspensionRelaxation(i, 6.5);
       this.car.setWheelMaxSuspensionForce(i, 60000); this.car.setWheelFrictionSlip(i, 1.6); this.car.setWheelSideFrictionStiffness(i, .8);
     });
+    this.rocket = 'none'; this.burn = 0; this.gliding = false;   // none -> ready -> on -> used, and seconds of burning left
     this.fuel = stats.fuel || 0; this.setPull(0, 0);
   }
   free() { this.world.removeVehicleController(this.car); this.world.free(); }
@@ -93,6 +96,13 @@ export class Sim {
     this.body.setLinvel({ x: Math.sin(a) * v, y: v * .02, z: -Math.cos(a) * v }, true);
     this.state = 'run'; this.t = 0; this.bestAt = 0; this.prevV = this.body.linvel();
     this.emit('launch', { speed: v, pull: this.pull });
+  }
+
+  // ---------- rocket ----------
+  giveRocket() { if (this.rocket === 'none') this.rocket = 'ready'; }
+  fireRocket() {
+    if (this.rocket !== 'ready' || this.state !== 'run') return false;
+    this.rocket = 'on'; this.burn = this.stats.rocketTime; this.bestAt = this.t; this.emit('rocket'); return true;
   }
 
   // ---------- one tick (1/60 s) ----------
@@ -145,7 +155,7 @@ export class Sim {
       ax += this.steerNow * stats.air * -fwd.z; az += this.steerNow * stats.air * fwd.x;
       // Gently level out in the air, unless we just crashed (tumbling is funny!)
       const hopping = this.t - (this.hopT ?? -9) < 1.3;
-      if (hopping || this.t - this.crashT > .6 || this.crashT === 0) {
+      if (hopping || this.rocket === 'on' || this.t - this.crashT > .6 || this.crashT === 0) {
         // Aim the nose along the slope we are about to land on.
         const high = p.y - track.surface(s, off), fall = (v.y + Math.sqrt(Math.max(0, v.y * v.y + 2 * G * Math.max(0, high - RIDE)))) / G;
         const at = s + speed * clamp(fall, .05, 1.2), slope = Math.atan((track.h(at + 2) - track.h(at - 2)) / 4);
@@ -160,6 +170,21 @@ export class Sim {
           z: cw.z + ((right.z * tp + fwd.z * tr) - cw.z * kd) * STEP,
         }, true);
       }
+    }
+    if (this.rocket === 'on' && running) {
+      // Push where the nose points. Tumbling or facing the wrong way? Then push along the road instead.
+      const good = up.y > .5 && Math.cos(nose - road) > .5, a = good ? nose : road, push = ROCKET.push * clamp((ROCKET.top - speed) / 8, 0, 1);
+      ax += Math.sin(a) * push; az -= Math.cos(a) * push;
+      if (flying) { if (v.y < 0) ay += G * Math.max(0, ROCKET.lift - (up.y > .3 ? stats.glide : 0)); } else if (good) ay += fwd.y * push;
+      this.burn -= STEP; if (this.burn <= 0) { this.burn = 0; this.rocket = 'used'; this.emit('burnout'); }
+    }
+    if (running && (this.rocket === 'on' || (this.rocket === 'used' && this.gliding))) {
+      this.gliding = speed > 30 || this.rocket === 'on';
+      // Rocket speed would fly off at the first bend, so the car follows the road by itself (more gently while the player
+      // steers) and skims over water, until the rocket is out and it has slowed down again.
+      const turn = Math.atan(track.heading(s + speed * .35)) - clamp(off * .03, -.5, .5) - Math.atan2(v.x, -v.z), bend = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) * 3, -1.2, 1.2) * (steer ? .4 : 1);
+      ax -= v.z * bend; az += v.x * bend;
+      const river = track.riverAt(s, 6); if (river && p.y < river.water + 2.5) ay += G + (4 - v.y) * 6;
     }
     // Half-pipe: a car that slides up a hillside curves back toward the road.
     if (!flying && running && speed > 6 && Math.abs(off) > 8) {
@@ -240,10 +265,11 @@ export class Sim {
       this.wet = true; this.best = Math.max(this.best, s); this.emit('splash', { x: p.x, y: r.water, z: p.z }); return this.finish();
     }
     // Over when it stops getting further. A car still rolling (say, back down off a hillside) gets a longer chance.
+    // With a rocket still unused there is also longer to light it.
     const wait = this.t - this.bestAt;
-    if (wait > 5 || (wait > 1.6 && speed < 3.5 && !(up.y < .35 && this.hops < 4))) this.finish();
+    if (wait > 5 || (wait > (this.rocket === 'ready' ? 4 : 1.6) && speed < 3.5 && !(up.y < .35 && this.hops < 4))) this.finish();
   }
-  finish() { this.state = 'done'; this.best = Math.max(0, this.best); this.emit('done', { best: this.best, wet: this.wet }); }
+  finish() { this.state = 'done'; if (this.rocket === 'on') this.rocket = 'used'; this.best = Math.max(0, this.best); this.emit('done', { best: this.best, wet: this.wet }); }
   // Metres shown to the player.
   get metres() { return Math.floor(Math.max(0, this.state === 'done' ? this.best : Math.max(this.best, 0))); }
 

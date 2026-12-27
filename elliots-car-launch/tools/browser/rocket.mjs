@@ -1,0 +1,33 @@
+// Rockets: unlock, earn with maths, fire, one use only. node rocket.mjs <name> <w> <h> [touch]
+import { chromium, URL_BASE, OUT, OPTS } from './setup.mjs';
+const [n, w, h, touch] = process.argv.slice(2), K = 'elliots-car-launch-v1', b = await chromium.launch(OPTS);
+const ctx = await b.newContext({ viewport: { width: +w, height: +h }, hasTouch: !!touch, isMobile: !!touch }), p = await ctx.newPage(), errs = []; p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
+const ok = (t, v, x = '') => console.log(v ? 'PASS' : 'FAIL', n + ':', t, x), shot = s => p.screenshot({ path: `${OUT}/r-${n}-${s}.jpg`, type: 'jpeg', quality: 85 });
+const look = () => p.evaluate(() => document.getElementById('rocket').className), isMode = m => p.waitForFunction(m => window.carGame?.mode === m, m, { timeout: 30000 }), rocket = () => p.evaluate(() => carGame.sim.rocket);
+const answer = () => p.evaluate(() => { const [a, o, b] = document.getElementById('mathText').textContent.split(' '); return String(o === '+' ? +a + +b : o === '−' ? a - b : a * b); });
+const launch = async () => { await p.keyboard.down('ArrowDown'); await p.waitForTimeout(1000); await p.keyboard.up('ArrowDown'); };
+await p.goto(URL_BASE + '/elliots-car-launch/index.html'); await isMode('menu');
+await p.evaluate(K => localStorage.setItem(K, JSON.stringify({ coins: 5e6, best: 1700, runs: 40, levels: { sling: 19, car: 19, income: 19 } })), K); await p.reload(); await p.waitForFunction(() => window.carGame?.mode === 'menu'); await p.waitForTimeout(800);
+ok('hidden at car level 19', await look() === 'hide' && !(await p.isVisible('.card.rocket')));
+await p.click('.card.car'); await p.waitForTimeout(1400); ok('level 20 unlocks', (await p.textContent('#evolve')).includes('ROCKETS')); await isMode('menu'); await p.waitForTimeout(700);
+ok('button and tile appear', await look() === 'get' && await p.isVisible('.card.rocket')); await shot('menu');
+const lay = await p.evaluate(() => { const R = e => e.getBoundingClientRect(), r = R(document.getElementById('rocket')), hit = [...document.querySelectorAll('.card, .round')].some(e => { const c = R(e); return c.width && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top; }), c = [...document.querySelectorAll('.card')], spill = c.filter(e => R(e).left < 0 || R(e).right > innerWidth || [...e.querySelectorAll('.name, .cost')].some(x => x.scrollWidth > x.clientWidth + 1)).map(e => e.dataset.kind); return { hit, spill, mid: Math.round((r.top + r.bottom) / 2 / innerHeight * 100) }; });
+ok('nothing overlaps or spills', !lay.hit && !lay.spill.length, JSON.stringify(lay));
+const t1 = await p.evaluate(() => carGame.sim.stats.rocketTime); await p.click('.card.rocket'); const t2 = await p.evaluate(() => [carGame.sim.stats.rocketTime, carGame.data.levels.rocket, carGame.data.coins]); ok('upgrade burns longer', t2[0] > t1 && t2[1] === 2, `${t1} -> ${t2}`);
+await p.click('#rocket', { force: true }); ok('maths opens', (await p.textContent('#mathTitle')).includes('rocket')); await p.click('#mathSkip'); ok('no thanks: no rocket, no result panel', await rocket() === 'none' && !(await p.isVisible('#result')));
+await p.click('#rocket', { force: true }); await p.keyboard.type('1'); await p.keyboard.press('Enter'); ok('wrong answer: no rocket', await rocket() === 'none'); await p.waitForTimeout(500); await shot('maths');
+for (const d of await answer()) await p.click(`#pad button:text-is("${d}")`); await p.click('#pad .ok'); ok('right answer: ready, coins unchanged', await rocket() === 'ready' && await look() === 'ready' && await p.evaluate(() => carGame.data.coins) === t2[2]); await p.waitForTimeout(500); await shot('ready');
+await p.click('.card.car'); await p.waitForTimeout(3500); await isMode('menu'); ok('buying a car keeps the rocket', await rocket() === 'ready'); await p.waitForTimeout(700);
+await launch(); await p.waitForTimeout(1500); ok('fire button in the run', await look() === 'go'); await shot('go');
+const v = await p.evaluate(() => carGame.sim.speed), box = await p.evaluate(() => { const r = document.querySelector('#rocket .ring').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+if (touch) {          // steer with one finger, fire with another
+  const c = await ctx.newCDPSession(p), t = (type, ...q) => c.send('Input.dispatchTouchEvent', { type, touchPoints: q.map(([x, y], id) => ({ x, y, id })) }), a = [w * .3, h * .7], a2 = [w * .3 + 20, h * .7];
+  await t('touchStart', a); await t('touchMove', a2); await t('touchStart', a2, box); await p.waitForTimeout(100); ok('steering still held while firing', await p.evaluate(() => document.getElementById('stick').style.display === 'block')); await t('touchEnd', a2); await t('touchEnd');
+} else await p.mouse.click(...box);
+ok('fires', await rocket() === 'on' && await look() === 'on'); await p.waitForTimeout(900); await shot('blast'); ok('faster', await p.evaluate(() => carGame.sim.speed) > v, `${v.toFixed(0)} -> ${await p.evaluate(() => carGame.sim.speed.toFixed(0))}`);
+await p.waitForFunction(() => carGame.sim.rocket === 'used'); await p.waitForTimeout(50); ok('gone after burning out', await look() === 'hide'); await p.keyboard.press('ArrowUp'); ok('only once', await rocket() === 'used');
+await p.evaluate(() => carGame.sim.finish()); await isMode('result'); await p.waitForTimeout(2300); await shot('result');
+await p.click('#next'); await isMode('menu'); await p.waitForTimeout(800); ok('next run starts without one', await rocket() === 'none' && await look() === 'get');
+const code = await p.evaluate(() => { document.getElementById('reset').click(); return document.getElementById('code').textContent; }); ok('resume code has the rocket', code.length === 17, code); await p.waitForTimeout(500); await shot('code');
+await p.fill('#codeIn', ''); await p.click('#codeIn'); await p.keyboard.type(code.replaceAll('-', '').toLowerCase()); await p.evaluate(() => { carGame.data.levels.rocket = 1; }); await p.click('#codeLoad'); ok('and loads it', await p.evaluate(() => carGame.data.levels.rocket) === 2);
+ok('no errors', !errs.length, errs.join()); await b.close();

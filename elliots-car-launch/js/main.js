@@ -4,9 +4,9 @@ import RAPIER from '../lib/rapier/rapier.mjs';
 import { Track, clamp } from './track.js';
 import { Sim, STEP } from './sim.js';
 import { View } from './view.js';
-import { BALANCE, load, save, fresh, price, incomeOf, stats, short, carLook, slingLook, makeCode, readCode } from './economy.js';
+import { BALANCE, load, save, fresh, price, incomeOf, stats, short, carLook, slingLook, rocketsOpen, makeCode, readCode } from './economy.js';
 import { makeProblem } from './math.js';
-import { sfx, unlock, setMuted, rolling } from './audio.js';
+import { sfx, unlock, setMuted, rolling, jet } from './audio.js';
 
 const $ = id => document.getElementById(id), show = (el, on) => el.classList.toggle('hide', !on);
 const track = new Track(); let data = load(), view, sim, mode = 'load', modeT = 0;
@@ -14,12 +14,26 @@ const keys = {}; let drag = null, steer = 0, pull = 0, aim = 0, notch = 0, acc =
 const now = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, old = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, pose = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
 
 // ---------- screens ----------
-function setMode(m) { mode = m; modeT = 0; document.body.classList.toggle('playing', m !== 'menu'); hint(''); if (m !== 'run') { $('stick').style.display = 'none'; rolling(0, false); } }
+function setMode(m) { mode = m; modeT = 0; document.body.classList.toggle('playing', m !== 'menu'); hint(''); if (m !== 'run') { $('stick').style.display = 'none'; rolling(0, false); jet(false); } drawRocket(); }
 function hint(t) { if (t) $('hint').textContent = t; $('hint').classList.toggle('on', !!t); }
 function banner(t) { const b = $('banner'); b.textContent = t; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 function replay(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }
 
+// The rocket button: earn it on the menu with a maths problem, then tap the same button during the run.
+function drawRocket() {
+  const b = $('rocket'), r = sim?.rocket, look = !rocketsOpen(data.levels) ? '' : mode === 'menu' ? (r === 'ready' ? 'ready' : 'get') : mode === 'aim' ? (r === 'ready' ? 'ready' : '') : mode === 'run' ? { ready: 'go', on: 'on' }[r] || '' : '';
+  b.className = look || 'hide'; if (!look) return;
+  const text = { get: 'Get rocket!', ready: 'Ready!', go: 'BLAST!', on: 'Whoosh!' }[look];
+  b.lastElementChild.textContent = text; b.setAttribute('aria-label', { get: 'Solve a maths problem to get a rocket', ready: 'Rocket ready', go: 'Fire the rocket', on: 'Rocket burning' }[look]);
+}
+function fireRocket() {
+  if (mode !== 'run' || !sim.fireRocket()) return;
+  sfx.rocket(); jet(true); hint(''); drawRocket();
+}
+
 function drawMenu() {
+  document.querySelector('.card.rocket').classList.toggle('hide', !rocketsOpen(data.levels)); $('cards').classList.toggle('four', rocketsOpen(data.levels));
+  $('rocketText').textContent = stats(data.levels).rocketTime.toFixed(1) + 's'; drawRocket();
   $('coins').textContent = short(data.coins);
   $('carName').textContent = carLook(data.levels.car).car.name;
   $('bestText').textContent = data.best ? `Best: ${data.best.toLocaleString('en-US')} m` : '';
@@ -36,11 +50,12 @@ function drawCar() { view.setCar(data.levels.car); view.portrait(data.levels.car
 
 function buy(card) {
   if (mode !== 'menu') return;
-  unlock(); const k = card.dataset.kind, cost = price(k, data.levels[k]);
+  unlock(); const k = card.dataset.kind, cost = price(k, data.levels[k]), closed = !rocketsOpen(data.levels);
   if (cost > data.coins) { sfx.no(); replay(card, 'nope'); return; }
   const before = { car: carLook(data.levels.car), sling: slingLook(data.levels.sling) };
   data.coins -= cost; data.levels[k]++; save(data); sfx.buy(); replay(card, 'bought'); drawMenu();
   sim.stats = stats(data.levels); sim.fuel = sim.stats.fuel;
+  if (closed && rocketsOpen(data.levels)) return evolve('ROCKETS UNLOCKED!');
   if (k === 'car') { const a = carLook(data.levels.car); if (a.tier !== before.car.tier) evolve(`NEW CAR!\n${a.car.name}`); else if (a.parts.length !== before.car.parts.length) { const part = a.parts[a.parts.length - 1]; evolve(/Engine/.test(part) ? `${part.toUpperCase()}!\nMORE SPEED!` : `GOT ${part.toUpperCase()}!`); }; }
   if (k === 'sling') { view.setSling(data.levels.sling); const a = slingLook(data.levels.sling); if (a.step !== before.sling.step) { banner(`${a.name} Slingshot!`); sfx.tada(); view.confetti(pose.p); } }
 }
@@ -67,7 +82,7 @@ function startAim() { setMode('aim'); hint(data.runs < 3 ? 'Pull back… and let
 function letGo() {
   if (pull < .12) { pull = aim = 0; sim.setPull(0, 0); read(now); copy(old, now); hint('Pull back further!'); return; }
   sim.launch(); setMode('run'); view.snap = 0; sfx.launch(pull); view.spray({ x: pose.p.x, y: pose.p.y - .5, z: pose.p.z + 2 }, 40, [0xffffff, 0xe8eef8], { speed: 8, up: 5, size: .5, life: .8, grav: 4 });
-  if (data.runs < 4) hint('Hold and slide to steer!');
+  if (sim.rocket === 'ready') hint('Tap the rocket for a BLAST!'); else if (data.runs < 4) hint('Hold and slide to steer!');
 }
 function finish() {
   const m = sim.metres, coins = Math.round(m * incomeOf(data.levels.income)), record = m > data.best && data.best > 0;
@@ -82,14 +97,15 @@ function next() {
   busy = true; sfx.click(); $('iris').classList.add('shut'); setTimeout(() => { newRun(); $('iris').classList.remove('shut'); replay($('wallet'), 'pop'); busy = false; }, 320);
 }
 
-// ---------- double money: solve a maths problem to get the run's coins again ----------
-let problem = null, typed = '', misses = 0;
+// ---------- maths: solve one to get the run's coins again (after a run) or to earn a rocket (before it) ----------
+let problem = null, forRocket = false, typed = '', misses = 0;
 function drawMath(note = '') { $('mathText').textContent = problem.text; $('mathAnswer').textContent = typed || '?'; $('mathNote').textContent = note; }
 function openMath() {
-  if (mode !== 'result' || busy || problem) return;
+  forRocket = mode === 'menu'; if (busy || problem || (forRocket ? !rocketsOpen(data.levels) || sim.rocket !== 'none' : mode !== 'result')) return;
+  $('mathTitle').textContent = forRocket ? 'Solve it to get a rocket!' : 'Solve it to double your money!';
   problem = makeProblem(); typed = ''; misses = 0; sfx.click(); show($('result'), false); show($('math'), true); document.activeElement?.blur(); drawMath();
 }
-function closeMath() { problem = null; show($('math'), false); show($('result'), true); }
+function closeMath() { problem = null; show($('math'), false); show($('result'), mode === 'result'); }
 function mathKey(k) {
   if (!problem) return;
   if (k === 'back') { typed = typed.slice(0, -1); sfx.click(); return drawMath(); }
@@ -98,6 +114,7 @@ function mathKey(k) {
   if (+typed !== problem.answer) {                  // wrong answers cost nothing: try as often as you like, with a hint
     misses++; typed = ''; sfx.no(); replay($('problem'), 'nope'); return drawMath(misses > 1 ? problem.hint : 'So close! Try again!');
   }
+  if (forRocket) { closeMath(); sim.giveRocket(); drawRocket(); sfx.tada(); banner('ROCKET READY!'); view.confetti(pose.p); return; }
   data.coins += pay.coins; save(data); closeMath(); $('double').classList.add('hide');
   Object.assign(pay, { from: pay.coins, to: pay.coins * 2, start: modeT, shown: 0, done: false });
   sfx.record(); banner('DOUBLE MONEY!'); view.confetti({ x: view.flag.position.x, y: view.flag.position.y + 2, z: view.flag.position.z });
@@ -115,6 +132,8 @@ function events() {
     else if (e.type === 'bash') { sfx.bash(e.rock); view.bash(e.solid, sim.body.linvel()); view.shake = .35; }
     else if (e.type === 'hop') { sfx.hop(); banner('Oopsie… HOP!'); }
     else if (e.type === 'splash') { sfx.splash(); banner('SPLASH!'); view.spray(e, 90, [0xffffff, 0x9be4ff, 0x4fc3f0], { speed: 8, up: 14, size: .4, life: 1.3 }); }
+    else if (e.type === 'rocket') { view.shake = .7; banner('BLAST OFF!'); }
+    else if (e.type === 'burnout') { jet(false); drawRocket(); }
     else if (e.type === 'done') finish();
   }
 }
@@ -126,7 +145,7 @@ function tick(dt) {
     if (pull > 0 && !drag) aim = clamp(aim + ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * dt * 1.6, -1, 1);
     sim.setPull(pull, aim); read(now); copy(old, now); const n = Math.floor(pull * 12); if (n > notch) sfx.ratchet(pull); notch = n;
   } else if (mode === 'run' || mode === 'result') {
-    const k = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); if (steer || k) if (modeT > .6) hint('');
+    const k = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); if (steer || k) if (modeT > (sim.rocket === 'ready' ? 2.5 : .6)) hint('');
     acc = Math.min(acc + dt, .1);
     while (acc >= STEP) { acc -= STEP; copy(old, now); sim.step(mode === 'run' ? (k || steer) : 0); read(now); }
     events();
@@ -134,6 +153,7 @@ function tick(dt) {
       $('metres').textContent = sim.metres.toLocaleString('en-US') + ' m'; rolling(sim.speed || 0, sim.wheels > 0);
       const l = track.landIndex(sim.s || 0); if (l > land) { land = l; banner(`${track.landMix(sim.s).b.name}!`); sfx.land_new(); }
       if (!passed && data.best > 30 && sim.best > data.best) { passed = true; view.record.visible = false; banner('NEW RECORD!'); sfx.record(); view.confetti({ x: now.p.x, y: now.p.y + 1, z: now.p.z - 6 }); }
+      if (sim.rocket === 'on') $('rocket').style.setProperty('--left', sim.burn / sim.stats.rocketTime);
       if (modeT > 6) hint('');
     } else if (modeT > (sim.wet ? 1 : .7)) {
       show($('result'), !problem);
@@ -175,7 +195,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const up = e => { if (!drag || drag.id !== e.pointerId) return; const was = drag; drag = null; steer = 0; $('stick').style.display = 'none'; if (!was.steer && mode === 'aim') letGo(); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowDown: 'pull', ' ': 'pull', s: 'pull', S: 'pull' };
+const KEYS = { ArrowUp: 'fire', w: 'fire', W: 'fire', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowDown: 'pull', ' ': 'pull', s: 'pull', S: 'pull' };
 addEventListener('keydown', e => {
   if (!$('grownup').classList.contains('hide')) return;
   if (problem) {                                    // number keys work too
@@ -186,6 +206,7 @@ addEventListener('keydown', e => {
   const k = KEYS[e.key]; if (!k && e.key !== 'Enter') return; if (e.target.closest?.('button, a') && [' ', 'Enter'].includes(e.key)) return;
   e.preventDefault(); unlock(); if (e.repeat) return;
   if (mode === 'result' && (k === 'pull' || e.key === 'Enter')) return next();
+  if (mode === 'run' && (e.key === ' ' || k === 'fire')) return fireRocket();
   if (k) keys[k] = true; if (k === 'pull' && mode === 'menu') startAim();
 });
 addEventListener('keyup', e => { const k = KEYS[e.key]; if (!k) return; const was = keys[k]; keys[k] = false; if (k === 'pull' && was && mode === 'aim' && !drag) letGo(); });
@@ -194,6 +215,9 @@ addEventListener('resize', () => { view?.resize(); });
 addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => { buy(c); c.blur(); }));
 $('next').addEventListener('click', next);
+// Fires on touch-down: a second finger (the first one is steering) does not always make a click.
+$('rocket').addEventListener('pointerdown', () => { unlock(); fireRocket(); });
+$('rocket').addEventListener('click', () => { unlock(); $('rocket').blur(); if (mode === 'menu') openMath(); else fireRocket(); });
 const drawMute = () => { $('mute').textContent = data.muted ? '🔇' : '🔊'; setMuted(data.muted); };
 $('mute').addEventListener('click', () => { unlock(); data.muted = !data.muted; save(data); drawMute(); $('mute').blur(); });
 
@@ -201,7 +225,7 @@ $('mute').addEventListener('click', () => { unlock(); data.muted = !data.muted; 
 let found = null;
 function checkCode() {
   const text = $('codeIn').value; found = readCode(text); $('codeLoad').disabled = !found;
-  $('codeNote').textContent = found ? `Slingshot ${found.levels.sling} · Car ${found.levels.car} · Coins ${found.levels.income} · Best ${found.best.toLocaleString('en-US')} m` : text.replace(/[\s-]/g, '').length >= 12 ? 'Hmm, that code is not right. Check each letter!' : '';
+  $('codeNote').textContent = found ? `Slingshot ${found.levels.sling} · Car ${found.levels.car} · Coins ${found.levels.income}${found.levels.rocket > 1 ? ` · Rocket ${found.levels.rocket}` : ''} · Best ${found.best.toLocaleString('en-US')} m` : [12, 14].includes(text.replace(/[\s-]/g, '').length) ? 'Hmm, that code is not right yet. Check each letter!' : '';
 }
 function loadCode() {
   if (!found) return;
@@ -210,7 +234,7 @@ function loadCode() {
 }
 // Puts the dashes in while typing, and keeps the cursor next to the same letter
 function tidyCode() {
-  const el = $('codeIn'), clean = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const el = $('codeIn'), clean = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14);
   const n = clean(el.value.slice(0, el.selectionStart)).length, text = (clean(el.value).match(/.{1,4}/g) || []).join('-');
   if (text !== el.value) { el.value = text; const at = n + Math.floor(Math.max(0, n - 1) / 4); el.setSelectionRange(at, at); }
   checkCode();

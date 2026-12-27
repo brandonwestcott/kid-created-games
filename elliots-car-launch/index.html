@@ -10,6 +10,12 @@
 <body>
 <canvas id="game" aria-label="Elliot's Car Launch game"></canvas>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="rocketArt" viewBox="0 0 100 100"><g transform="rotate(40 50 50)">
+  <path d="M40 74Q50 112 60 74Z" fill="#ff9d1e"/><path d="M45 74Q50 95 55 74Z" fill="#fff07a"/>
+  <path d="M34 48L18 72L36 70ZM66 48L82 72L64 70Z" fill="#1b7fe0"/><path d="M50 2C70 20 70 50 64 74H36C30 50 30 20 50 2Z" fill="#fff"/>
+  <path d="M50 2C58 9 63 18 65.500 27H34.500C37 18 42 9 50 2Z" fill="#ff4d3d"/><circle cx="50" cy="42" r="8.500" fill="#5cc8ff" stroke="#22304f" stroke-width="4"/>
+</g></symbol></svg>
+
 <div id="hud">
   <div id="wallet" class="pill"><i class="coin"></i><b id="coins">0</b></div>
   <div id="corner">
@@ -17,6 +23,7 @@
     <button id="reset" class="round" aria-label="Settings and resume code">⚙️</button>
     <a href="../index.html" class="round" aria-label="All games">🏠</a>
   </div>
+  <button id="rocket" class="hide"><span class="ring"><svg viewBox="0 0 100 100"><use href="#rocketArt"/></svg></span><b></b></button>
   <div id="metres"></div>
   <div id="banner"></div>
   <div id="hint"></div>
@@ -41,6 +48,11 @@
       <span class="art money"><i class="coin big"></i><em id="incomeText"></em></span>
       <span class="pips"></span><span class="cost"><i class="coin"></i><b></b></span>
     </button>
+    <button class="card rocket hide" data-kind="rocket">
+      <span class="level"></span><span class="name">Rocket</span>
+      <span class="art"><svg viewBox="0 0 100 100"><use href="#rocketArt"/></svg><em id="rocketText"></em></span>
+      <span class="pips"></span><span class="cost"><i class="coin"></i><b></b></span>
+    </button>
   </div>
 </div>
 
@@ -58,7 +70,7 @@
 <div id="math" class="hide">
   <div class="panel">
     <div class="ask">
-      <h2>Solve it to double your money!</h2>
+      <h2 id="mathTitle">Solve it to double your money!</h2>
       <div id="problem"><span id="mathText"></span> = <b id="mathAnswer"></b></div>
       <p id="mathNote" role="status"></p>
       <button id="mathSkip">No thanks</button>

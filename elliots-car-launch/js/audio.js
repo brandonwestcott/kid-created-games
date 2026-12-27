@@ -1,5 +1,5 @@
 // Every sound is made here with Web Audio: no sound files.
-let ctx, out, wind, windGain, roll, rollGain, muted = false;
+let ctx, out, wind, windGain, roll, rollGain, jetNoise, jetGain, muted = false;
 
 export function unlock() {                     // browsers only allow sound after a tap
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -7,7 +7,7 @@ export function unlock() {                     // browsers only allow sound afte
   if (!AC) return;
   ctx = new AC(); out = ctx.createGain(); out.gain.value = muted ? 0 : .5;
   const squash = ctx.createDynamicsCompressor(); out.connect(squash); squash.connect(ctx.destination);
-  [wind, windGain] = loop('bandpass', 700); [roll, rollGain] = loop('lowpass', 160);
+  [wind, windGain] = loop('bandpass', 700); [roll, rollGain] = loop('lowpass', 160); [jetNoise, jetGain] = loop('lowpass', 900);
 }
 export function setMuted(m) { muted = m; if (out) out.gain.setTargetAtTime(m ? 0 : .5, ctx.currentTime, .02); }
 
@@ -47,6 +47,7 @@ export const sfx = {
   land: a => { puff(.2, 420, Math.min(.6, .2 + a * .15), 80); tone(95, .18, { vol: Math.min(.5, .2 + a * .1), to: 45 }); },
   hit: p => { const v = Math.min(.6, p / 22); puff(.25, 1500, v, 150); tone(150, .2, { type: 'square', vol: v * .5, to: 50 }); },
   bash: rock => { puff(.35, rock ? 900 : 3200, .55, 200); tone(rock ? 90 : 210, .2, { type: 'triangle', vol: .4, to: 60 }); },
+  rocket: () => { puff(1, 400, .7, 3500); tone(60, .9, { type: 'sawtooth', vol: .3, to: 260 }); },
   hop: () => tone(240, .25, { type: 'triangle', vol: .3, to: 620 }),
   splash: () => { puff(.9, 1800, .7, 250); tone(420, .35, { vol: .25, to: 90 }); },
   land_new: () => chord([523, 659, 784], .09),
@@ -58,6 +59,10 @@ export const sfx = {
   evolve: () => { chord([392, 494, 587, 784, 988, 1175], .13, { vol: .25 }); puff(1, 600, .2, 6000, 'bandpass'); },
   tada: () => { chord([523, 659, 784, 1047], 0, { vol: .2 }); chord([2093, 2637, 3136], .08, { vol: .08, at: .1 }); puff(.4, 5000, .25, 900); },
 };
+export function jet(on) {                       // the roar while a rocket burns
+  if (!ctx) return;
+  jetGain.gain.setTargetAtTime(on ? .5 : 0, ctx.currentTime, on ? .08 : .2); jetNoise.frequency.setTargetAtTime(on ? 1100 : 300, ctx.currentTime, .2);
+}
 export function rolling(speed, onGround) {      // wind and tyre noise follow the speed
   if (!ctx) return;
   windGain.gain.setTargetAtTime(Math.min(.28, speed * speed / 6500), ctx.currentTime, .1); wind.frequency.setTargetAtTime(400 + speed * 22, ctx.currentTime, .1);

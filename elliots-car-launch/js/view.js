@@ -255,6 +255,17 @@ export class View {
     body.position.y = -RIDE; group.add(body);
     return { group, body, wheels, look, spin: 0, r, trail: look.all.find(p => /Trail/.test(p)) };
   }
+  // Two boosters strapped on top of the car when a rocket has been earned, with flames while it burns.
+  buildRocket() {
+    const g = new THREE.Group(), white = lambert({ color: 0xf4f6fa }), red = lambert({ color: 0xff4d3d }), dark = lambert({ color: 0x2a3040 });
+    const outer = new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: .85, depthWrite: false }), inner = new THREE.MeshBasicMaterial({ color: 0xfff3a0 }); g.flames = [];
+    for (const s of [-1, 1]) {
+      const add = (geo, m, z) => { const o = new THREE.Mesh(geo.rotateX(-Math.PI / 2), m); o.position.set(s * .42, .52, z); o.castShadow = true; g.add(o); return o; };
+      add(new THREE.CylinderGeometry(.24, .24, 1.7, 14), white, .75); add(new THREE.ConeGeometry(.24, .6, 14), red, -.4); add(new THREE.CylinderGeometry(.245, .245, .18, 14), red, .2); add(new THREE.CylinderGeometry(.17, .26, .28, 14), dark, 1.72);
+      for (const [w, l, m] of [[.25, 2.8, outer], [.14, 1.7, inner]]) { const f = add(new THREE.ConeGeometry(w, l, 12).rotateX(Math.PI).translate(0, -l / 2, 0), m, 1.85); f.castShadow = false; g.flames.push(f); }
+    }
+    return g;
+  }
   setCar(level) { if (this.car) { this.scene.remove(this.car.group); this.car.group.traverse(o => { if (o.isMesh) o.material.dispose(); }); } this.car = this.buildCar(level); this.scene.add(this.car.group); }
   setSling(level) {
     const l = slingLook(level); this.slingColor = l.color; this.posts.forEach(p => { p.scale.set(1 + l.step * .16, 1, 1 + l.step * .16); p.cap.material.color.set(l.color); });
@@ -299,6 +310,11 @@ export class View {
     if (mode === 'run' && sim.wheels > 1 && sim.speed > 9 && Math.random() < sim.speed / 40) {
       const m = track.landMix(s).b; this.spray({ x: p.x + (Math.random() - .5) * 1.6, y: p.y - .8, z: p.z + 1.5 }, 1, [Math.abs(sim.off) < ROAD ? 0xd8dae0 : m.ground2], { speed: 1.5, up: 2.5, size: .34, life: .6, grav: 3 });
     }
+
+    // Rocket boosters
+    const boost = this.boost ||= this.buildRocket(), on = sim.rocket === 'on' && mode === 'run'; if (boost.parent !== car.group) car.group.add(boost); boost.visible = sim.rocket !== 'none';
+    for (const f of boost.flames) { f.visible = on; f.scale.set(1, 1, .75 + Math.random() * .5); }
+    if (on) { this.shake = Math.max(this.shake, .12); this.spray({ x: p.x, y: p.y + .5, z: p.z + 3 }, 2, [0xffe14d, 0xff8a1e, 0xff4d3d, 0xd8dae0], { speed: 3, up: 1.5, size: .5, life: .7, grav: -1 }); }
 
     // Slingshot bands
     this.snap += dt; const pocket = tmpS;

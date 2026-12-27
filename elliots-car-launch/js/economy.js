@@ -2,8 +2,8 @@
 // then run `node tools/playtest.mjs` to see how many launches things take.
 
 export const BALANCE = {
-  price: { sling: 500, car: 500, income: 600 },   // cost of the first upgrade
-  grow: { sling: 1.28, car: 1.28, income: 1.3 }, // each level costs this much more
+  price: { sling: 500, car: 500, income: 600, rocket: 50000 },   // cost of the first upgrade (rockets arrive late, when coins are plentiful)
+  grow: { sling: 1.28, car: 1.28, income: 1.3, rocket: 1.28 }, // each level costs this much more
   income: 5,            // coins per metre at level 1
   incomeGrow: 1.17,     // income gets this much bigger each level
 };
@@ -21,6 +21,10 @@ export const SLINGS = [
   { name: 'Rope', color: 0xb98b52 }, { name: 'Rubber', color: 0xff5a4d }, { name: 'Super Stretchy', color: 0x9b4dff },
   { name: 'Gold', color: 0xffc928 }, { name: 'Lightning', color: 0x5fe8ff }, { name: 'Rainbow', color: 0xff6ad5 },
 ];
+
+// Rockets: from this car level on, a maths problem before the launch earns one rocket for that run.
+export const ROCKET_AT = 20;
+export const rocketsOpen = levels => levels.car >= ROCKET_AT;
 
 export const price = (kind, level) => Math.round(BALANCE.price[kind] * Math.pow(BALANCE.grow[kind], level - 1));
 export const incomeOf = level => BALANCE.income * Math.pow(BALANCE.incomeGrow, level - 1);
@@ -51,6 +55,7 @@ export function stats(levels) {
     glide: .5 * (1 - Math.exp(-c / 28)),            // wings: how much of gravity is cancelled when falling
     air: 9 + 9 * (1 - Math.exp(-c / 15)),           // steering strength while flying
     steady: 1 + 1.6 * (1 - Math.exp(-c / 15)),      // keeps the car level in the air, so it lands on its wheels
+    rocketTime: 2.5 + 12 * (1 - Math.exp(-((levels.rocket || 1) - 1) / 30)),   // seconds one rocket burns
   };
 }
 
@@ -67,6 +72,7 @@ export function short(n) {
 // Carries the three upgrade levels and the best distance to another device, e.g. "BGBG-BFBC-CVDX". Not secret, just handy.
 // Letters only, big or small. No vowels, so it never spells a word and I/O can't be mistaken for 1/0:
 // 2 letters per level + 4 for the distance in metres + 2 to catch typos.
+// Once the rocket is upgraded its level goes in too (14 letters). Without it the code is the older 12 letters, which still work.
 const ABC = 'BCDFGHJKLMNPQRSTVWXYZ', ORDER = ['sling', 'car', 'income'], N = ABC.length;
 const MAX_LEVEL = N ** 2 - 1, MAX_BEST = N ** 4 - 1;      // 440 and 194,480 m
 const letters = (n, size) => { let t = ''; while (size--) { t = ABC[n % N] + t; n = Math.floor(n / N); } return t; };
@@ -74,19 +80,20 @@ const number = t => [...t].reduce((n, x) => n * N + ABC.indexOf(x), 0);
 // Each place has its own weight and 439 is prime, so one wrong letter or two swapped letters always shows.
 const check = t => letters([...t].reduce((n, x, i) => n + ABC.indexOf(x) * (i * 17 + 5), 7) % 439, 2);
 export function makeCode({ levels, best }) {
-  const t = ORDER.map(k => letters(Math.min(levels[k], MAX_LEVEL), 2)).join('') + letters(Math.min(Math.floor(best), MAX_BEST), 4);
-  return (t + check(t)).match(/.{4}/g).join('-');
+  const t = ORDER.map(k => letters(Math.min(levels[k], MAX_LEVEL), 2)).join('') + letters(Math.min(Math.floor(best), MAX_BEST), 4)
+    + (levels.rocket > 1 ? letters(Math.min(levels.rocket, MAX_LEVEL), 2) : '');
+  return (t + check(t)).match(/.{1,4}/g).join('-');
 }
-// Gives back { levels: { sling, car, income }, best }, or null if the code has a mistake in it.
+// Gives back { levels: { sling, car, income, rocket }, best }, or null if the code has a mistake in it.
 export function readCode(text) {
-  const c = text.toUpperCase().replace(/[\s-]/g, ''), t = c.slice(0, 10);
-  if (c.length !== 12 || [...c].some(x => !ABC.includes(x)) || check(t) !== c.slice(10)) return null;
-  const l = [0, 2, 4].map(i => number(t.slice(i, i + 2)));
-  return l.some(x => x < 1) ? null : { levels: Object.fromEntries(ORDER.map((k, i) => [k, l[i]])), best: number(t.slice(6)) };
+  const c = text.toUpperCase().replace(/[\s-]/g, ''), t = c.slice(0, -2);
+  if ((c.length !== 12 && c.length !== 14) || [...c].some(x => !ABC.includes(x)) || check(t) !== c.slice(-2)) return null;
+  const l = [0, 2, 4].map(i => number(t.slice(i, i + 2))), rocket = t.length > 10 ? number(t.slice(10)) : 1;
+  return l.some(x => x < 1) || rocket < 1 ? null : { levels: { ...Object.fromEntries(ORDER.map((k, i) => [k, l[i]])), rocket }, best: number(t.slice(6, 10)) };
 }
 
 const KEY = 'elliots-car-launch-v1';
-export function fresh() { return { coins: 0, best: 0, runs: 0, levels: { sling: 1, car: 1, income: 1 }, muted: false }; }
+export function fresh() { return { coins: 0, best: 0, runs: 0, levels: { sling: 1, car: 1, income: 1, rocket: 1 }, muted: false }; }
 export function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY)), f = fresh();

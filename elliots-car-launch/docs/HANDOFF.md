@@ -36,6 +36,8 @@ and code are our own. It deliberately breaks the repo's "one small self-containe
    (This replaced the earlier "definitely no engine".)
 10. After a run: "Go Again" or "Double Money" by solving a maths problem. 50% addition up to 999, 30% multiplication,
     20% subtraction under 100. About 2nd grade level.
+11. From car level 20: rockets. A button half way down the right side gives a maths problem before the launch; solving it earns
+    one rocket for that run only. The player fires it with the same button. A 4th tile upgrades how long it burns.
 
 ## How it is built
 
@@ -60,7 +62,10 @@ Plain JavaScript modules, no build step. three.js 0.188.0 and Rapier 0.21.0 (phy
 - **Debugging:** `window.carGame` in the browser console has `sim`, `mode`, `data`, `view` and `track`.
 - **Upgrades:** every 5 car levels is one step: engine, wings, new car. All five cars are one body with different paint and parts.
 - **Engine:** holds `engineSpeed` until its `fuel` (seconds of pushing) runs out. The first arrives at car level 6.
-- **Resume code:** 12 letters (big or small, dashes appear by themselves), no vowels: two per level (slingshot, car, coins), four for the best distance,
+- **Rocket:** `sim.rocket` goes `none` -> `ready` -> `on` -> `used`. Constants are in `ROCKET` in `sim.js`, burn time in `stats`, unlock level in
+  `ROCKET_AT`. Until it slows down again, the car follows the road by itself and skims over water. Keep that: without it, early
+  rockets flew off the first bend into a river and went *less* far. Fire with the button, Space or Up.
+- **Resume code:** 12 letters, or 14 once the rocket is upgraded (big or small, dashes appear by themselves), no vowels: two per level (slingshot, car, coins), four for the best distance,
   two check letters. Coins are not carried. Loading keeps whichever best distance is longer. Old 8-character codes no longer work.
 
 ## Balance right now
@@ -71,6 +76,13 @@ Averages from 10 automated runs per level (all three upgrades at that level):
 |---|---|---|---|---|---|---|---|---|
 | Metres | 329 | 378 | 624 | 1,355 | 1,664 | 1,915 | 1,941 | 1,852 |
 | Seconds | 22 | 23 | 38 | 77 | 82 | 81 | 73 | 74 |
+
+With a rocket (20 runs each, metres; "early" = lit after 2 s, "late" = lit once the car slows):
+
+| Slingshot and car level | No rocket | Rocket 1 early / late | Rocket 10 early / late | Rocket 30 early / late |
+|---|---|---|---|---|
+| 20 | 1,654 | 1,826 / 2,311 | 1,998 / 2,635 | 2,382 / 2,784 |
+| 40 | 1,890 | 2,257 / 2,710 | 2,456 / 2,979 | 2,546 / 3,265 |
 
 Aims: every upgrade level goes further, something is affordable after almost every run, long runs stay near 90 seconds.
 This was tuned **before** double money, so a child who doubles every run will progress faster.
@@ -92,6 +104,7 @@ Balance, from this folder (a few seconds each; run several levels at once in the
 ```bash
 node tools/playtest.mjs levels 1,10      # average distance at those levels
 node tools/playtest.mjs career 1 25      # play 25 launches from scratch, buying the cheapest upgrade
+node tools/playtest.mjs rockets 20 1,10  # what a rocket adds: car levels, rocket levels
 node tools/playtest.mjs trace 30 30 16   # one run in detail: slingshot, car, seed
 node tools/playtest.mjs zoom 30 30 16    # tick by tick around crashes
 ```
@@ -104,6 +117,7 @@ export SHELL_BIN=$(printf '%s' ~/Library/Caches/ms-playwright/chromium_headless_
 node tools/browser/serve.mjs &                          # port 8792
 node tools/browser/e2e.mjs mouse                        # also: keys, touch, dialogs
 node tools/browser/math.mjs phone 360 740               # double money at any screen size
+node tools/browser/rocket.mjs phone 360 740 touch       # rockets: unlock, earn, fire (leave out touch for a mouse)
 node tools/browser/warp.mjs look 900 640 '{"coins":1,"best":0,"runs":9,"levels":{"sling":9,"car":9,"income":9}}' 1500:25
                                                         # screenshot at 1,500 m, moving 25 m/s
 ```
