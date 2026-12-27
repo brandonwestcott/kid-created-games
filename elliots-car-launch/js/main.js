@@ -70,7 +70,7 @@ function letGo() {
   if (data.runs < 4) hint('Hold and slide to steer!');
 }
 function finish() {
-  const m = sim.metres, coins = Math.round(m * incomeOf(data.levels.income)), record = m > data.best && data.runs > 0;
+  const m = sim.metres, coins = Math.round(m * incomeOf(data.levels.income)), record = m > data.best && data.best > 0;
   data.runs++; data.best = Math.max(data.best, m); data.coins += coins; save(data);       // saved right away, even if the page is closed now
   pay = { m, coins, record, from: 0, to: coins, start: .8, shown: 0, done: false }; $('double').classList.toggle('hide', coins < 1); setMode('result');
   view.plantFlag(track, sim.best, sim.off || 0); if (record) { sfx.record(); view.confetti({ x: view.flag.position.x, y: view.flag.position.y + 2, z: view.flag.position.z }); }
@@ -201,13 +201,21 @@ $('mute').addEventListener('click', () => { unlock(); data.muted = !data.muted; 
 let found = null;
 function checkCode() {
   const text = $('codeIn').value; found = readCode(text); $('codeLoad').disabled = !found;
-  $('codeNote').textContent = found ? `Slingshot ${found.sling} · Car ${found.car} · Coins ${found.income}` : text.replace(/[\s-]/g, '').length >= 8 ? 'Hmm, that code is not right. Check each letter!' : '';
+  $('codeNote').textContent = found ? `Slingshot ${found.levels.sling} · Car ${found.levels.car} · Coins ${found.levels.income} · Best ${found.best.toLocaleString('en-US')} m` : text.replace(/[\s-]/g, '').length >= 12 ? 'Hmm, that code is not right. Check each letter!' : '';
 }
 function loadCode() {
   if (!found) return;
-  data.levels = { ...found }; save(data); show($('grownup'), false); view.setSling(data.levels.sling); newRun(); drawCar(); sfx.tada(); view.confetti(pose.p); banner('Welcome back!');
+  data.levels = { ...found.levels }; data.best = Math.max(data.best, found.best); save(data);      // never lose a longer record made here
+  show($('grownup'), false); view.setSling(data.levels.sling); newRun(); drawCar(); sfx.tada(); view.confetti(pose.p); banner('Welcome back!');
 }
-$('codeIn').addEventListener('input', checkCode); $('codeLoad').addEventListener('click', loadCode);
+// Puts the dashes in while typing, and keeps the cursor next to the same letter
+function tidyCode() {
+  const el = $('codeIn'), clean = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const n = clean(el.value.slice(0, el.selectionStart)).length, text = (clean(el.value).match(/.{1,4}/g) || []).join('-');
+  if (text !== el.value) { el.value = text; const at = n + Math.floor(Math.max(0, n - 1) / 4); el.setSelectionRange(at, at); }
+  checkCode();
+}
+$('codeIn').addEventListener('input', tidyCode); $('codeLoad').addEventListener('click', loadCode);
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') loadCode(); });
 $('codeCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('code').textContent); $('codeCopy').textContent = 'Copied!'; }
@@ -217,7 +225,7 @@ $('codeCopy').addEventListener('click', async () => {
 
 // Starting over needs a grown-up sum
 let answer = 0;
-$('reset').addEventListener('click', () => { const a = 6 + Math.floor(Math.random() * 7), b = 6 + Math.floor(Math.random() * 7); answer = a * b; $('sumText').textContent = `${a} × ${b}`; $('sum').value = ''; $('code').textContent = makeCode(data.levels); $('codeIn').value = ''; checkCode(); show($('grownup'), true); });
+$('reset').addEventListener('click', () => { const a = 6 + Math.floor(Math.random() * 7), b = 6 + Math.floor(Math.random() * 7); answer = a * b; $('sumText').textContent = `${a} × ${b}`; $('sum').value = ''; $('code').textContent = makeCode(data); $('codeIn').value = ''; checkCode(); show($('grownup'), true); });
 $('keep').addEventListener('click', () => show($('grownup'), false));
 $('wipe').addEventListener('click', () => { if (+$('sum').value !== answer) { replay($('sum'), 'nope'); return; } data = { ...fresh(), muted: data.muted }; save(data); show($('grownup'), false); view.setSling(1); drawCar(); newRun(); });
 

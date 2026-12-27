@@ -70,7 +70,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 4px solid 
 
 #grownup .credit { font-size: 12px; font-weight: 400; color: #5a6780; margin: 14px 0 0; } .credit a { color: #1b6fc2; }
 #grownup { overflow-y: auto; align-items: safe center; touch-action: pan-y; } #grownup .panel { padding: 18px 26px; } #grownup hr { border: 0; border-top: 2px solid #dbe1ea; margin: 18px 0 12px; } #grownup h3 { font-size: 18px; }
-#grownup .row { display: flex; gap: 10px; margin-top: 10px; } #grownup .row > :first-child { flex: 1; width: 0; min-width: 0; font-size: 25px; letter-spacing: .06em; padding: 9px 8px; border-radius: 12px; text-align: center; }
+#grownup .row { display: flex; gap: 10px; margin-top: 10px; } #grownup .row > :first-child { flex: 1; width: 0; min-width: 0; font-size: 21px; letter-spacing: .04em; white-space: nowrap; padding: 9px 6px; border-radius: 12px; text-align: center; }
+@media (max-width: 479px) { #grownup .row { flex-wrap: wrap; justify-content: center; } #grownup .row > :first-child { flex: 1 0 100%; } #grownup .row button { padding: 8px 0; } }
 #code { background: #e8f1ff; user-select: text; -webkit-user-select: text; } #codeIn { text-transform: uppercase; } #codeIn::placeholder { text-transform: none; letter-spacing: 0; font-size: 19px; color: #8792a5; }
 #grownup .row button { width: 92px; border-radius: 12px; background: #1b7fe0; color: #fff; font-size: 19px; } #grownup .row button:disabled { background: #a4adbb; } #codeNote { min-height: 1.4em; margin: 8px 0 0 !important; }
 

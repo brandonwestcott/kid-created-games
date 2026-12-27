@@ -29,7 +29,7 @@ and code are our own. It deliberately breaks the repo's "one small self-containe
 5. **Nothing artificial on the track:** no boosts, bounce pads, ramps, crates, cones or floating coins. Only hills,
    bridges, trees and rocks, and not many of those. Keep it similar to the original.
 6. A realistic car. Wheels must look right. Wings not too wide.
-7. A resume code to move upgrade levels between devices. It does not need to be secret.
+7. A resume code to move upgrade levels and best distance between devices. It does not need to be secret.
 8. A windier road, with lots of elevation change **on the road** (not the valley sides), growing wilder with distance:
    "part of the fun is not knowing what's coming over the next ridge".
 9. Engines as some of the car upgrades, alternating with wings, each adding speed. No visual change for engines.
@@ -60,8 +60,8 @@ Plain JavaScript modules, no build step. three.js 0.188.0 and Rapier 0.21.0 (phy
 - **Debugging:** `window.carGame` in the browser console has `sim`, `mode`, `data`, `view` and `track`.
 - **Upgrades:** every 5 car levels is one step: engine, wings, new car. All five cars are one body with different paint and parts.
 - **Engine:** holds `engineSpeed` until its `fuel` (seconds of pushing) runs out. The first arrives at car level 6.
-- **Resume code:** 8 characters, base 32 without I, L, O, U: two per level (slingshot, car, coins) plus two check characters.
-  Coins and best distance are not carried.
+- **Resume code:** 12 letters (big or small, dashes appear by themselves), no vowels: two per level (slingshot, car, coins), four for the best distance,
+  two check letters. Coins are not carried. Loading keeps whichever best distance is longer. Old 8-character codes no longer work.
 
 ## Balance right now
 

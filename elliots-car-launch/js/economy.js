@@ -64,21 +64,25 @@ export function short(n) {
 }
 
 // ---------- resume code ----------
-// Carries the three upgrade levels to another device, e.g. "0C08-09F3". Not secret, just handy.
-// Base 32 without I, L, O and U so it is easy to read out loud: 2 characters per level + 2 to catch typos.
-const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', ORDER = ['sling', 'car', 'income'], MAX = 1023;
-const two = n => ABC[n >> 5] + ABC[n & 31];
-const check = l => (l[0] * 31 + l[1] * 337 + l[2] * 701 + 5) % 1021;
-export function makeCode(levels) {
-  const l = ORDER.map(k => Math.min(levels[k], MAX)), c = l.map(two).join('') + two(check(l));
-  return c.slice(0, 4) + '-' + c.slice(4);
+// Carries the three upgrade levels and the best distance to another device, e.g. "BGBG-BFBC-CVDX". Not secret, just handy.
+// Letters only, big or small. No vowels, so it never spells a word and I/O can't be mistaken for 1/0:
+// 2 letters per level + 4 for the distance in metres + 2 to catch typos.
+const ABC = 'BCDFGHJKLMNPQRSTVWXYZ', ORDER = ['sling', 'car', 'income'], N = ABC.length;
+const MAX_LEVEL = N ** 2 - 1, MAX_BEST = N ** 4 - 1;      // 440 and 194,480 m
+const letters = (n, size) => { let t = ''; while (size--) { t = ABC[n % N] + t; n = Math.floor(n / N); } return t; };
+const number = t => [...t].reduce((n, x) => n * N + ABC.indexOf(x), 0);
+// Each place has its own weight and 439 is prime, so one wrong letter or two swapped letters always shows.
+const check = t => letters([...t].reduce((n, x, i) => n + ABC.indexOf(x) * (i * 17 + 5), 7) % 439, 2);
+export function makeCode({ levels, best }) {
+  const t = ORDER.map(k => letters(Math.min(levels[k], MAX_LEVEL), 2)).join('') + letters(Math.min(Math.floor(best), MAX_BEST), 4);
+  return (t + check(t)).match(/.{4}/g).join('-');
 }
-// Gives back { sling, car, income }, or null if the code has a mistake in it.
+// Gives back { levels: { sling, car, income }, best }, or null if the code has a mistake in it.
 export function readCode(text) {
-  const c = text.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[\s-]/g, '');
-  if (c.length !== 8 || [...c].some(x => !ABC.includes(x))) return null;
-  const n = [0, 2, 4, 6].map(i => ABC.indexOf(c[i]) * 32 + ABC.indexOf(c[i + 1])), l = n.slice(0, 3);
-  return l.some(x => x < 1) || check(l) !== n[3] ? null : Object.fromEntries(ORDER.map((k, i) => [k, l[i]]));
+  const c = text.toUpperCase().replace(/[\s-]/g, ''), t = c.slice(0, 10);
+  if (c.length !== 12 || [...c].some(x => !ABC.includes(x)) || check(t) !== c.slice(10)) return null;
+  const l = [0, 2, 4].map(i => number(t.slice(i, i + 2)));
+  return l.some(x => x < 1) ? null : { levels: Object.fromEntries(ORDER.map((k, i) => [k, l[i]])), best: number(t.slice(6)) };
 }
 
 const KEY = 'elliots-car-launch-v1';
