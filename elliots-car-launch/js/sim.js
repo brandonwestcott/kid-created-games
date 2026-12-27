@@ -1,8 +1,9 @@
 // One launch, simulated with the Rapier physics engine. No graphics in here: the game draws
 // whatever this says, and tools/playtest.mjs runs it thousands of times faster than real life.
 //
-// There is no engine! The slingshot gives one big push. After that only the hills change the speed.
-import { CHUNK, ROAD, clamp } from './track.js';
+// The slingshot gives one big push and the hills do the rest, until the car gets an engine: that holds its speed
+// up until the fuel runs out. After that it is back to coasting.
+import { CHUNK, ROAD, DECK, clamp } from './track.js';
 
 export const STEP = 1 / 60;
 export const G = 16;                 // a bit stronger than real gravity: feels punchy
@@ -45,7 +46,7 @@ export class Sim {
       this.car.setWheelSuspensionCompression(i, 5); this.car.setWheelSuspensionRelaxation(i, 6.5);
       this.car.setWheelMaxSuspensionForce(i, 60000); this.car.setWheelFrictionSlip(i, 1.6); this.car.setWheelSideFrictionStiffness(i, .8);
     });
-    this.setPull(0, 0);
+    this.fuel = stats.fuel || 0; this.setPull(0, 0);
   }
   free() { this.world.removeVehicleController(this.car); this.world.free(); }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -100,6 +101,7 @@ export class Sim {
     if (this.state === 'ready') return;
     const { body, track, car, stats } = this, p = body.translation(), q = body.rotation(), s = -p.z;
     let v = body.linvel(), w = body.angvel();
+    const v0 = v;
     const off = p.x - track.cx(s), speed = Math.hypot(v.x, v.z), up = rot(q, { x: 0, y: 1, z: 0 }), fwd = rot(q, { x: 0, y: 0, z: -1 });
     this.t += STEP;
     this.loadAround(s);
@@ -112,7 +114,7 @@ export class Sim {
     const road = Math.atan(track.heading(s + 6)), nose = Math.atan2(fwd.x, -fwd.z);
     let want = steer * .85;
     if (!steer && running) {
-      const turn = Math.atan2(Math.sin(road - nose), Math.cos(road - nose)), help = Math.abs(turn) > .5 || Math.abs(off) > 9 ? .8 : .3;   // more help when sideways or up a hillside
+      const turn = Math.atan2(Math.sin(road - nose), Math.cos(road - nose)), help = Math.abs(turn) > .5 || Math.abs(off) > 9 ? .8 : flying ? .6 : .3;   // more help when sideways or up a hillside
       want = clamp(turn * .9 - off * .012, -help, help);
     }
     this.steerNow += (want - this.steerNow) * .18;
@@ -120,20 +122,27 @@ export class Sim {
     car.setWheelSteering(0, -angle); car.setWheelSteering(1, -angle);
 
     // Which ground are we on?
-    const m = track.landMix(s), onRoad = Math.abs(off) < ROAD + .4;
+    const m = track.landMix(s), onRoad = Math.abs(off) < ROAD + .4 || (Math.abs(off) < DECK && !!track.riverAt(s));
     const rough = onRoad ? 1 : (m.a.roll + (m.b.roll - m.a.roll) * m.t);
     for (let i = 0; i < 4; i++) car.setWheelFrictionSlip(i, onRoad ? 1.6 : 1.25);
     car.updateVehicle(STEP, this.R.QueryFilterFlags.EXCLUDE_DYNAMIC);
     v = body.linvel();
+    // A slammed suspension makes the tyres grip like glue for an instant. Let them slide instead.
+    const left = Math.hypot(v.x, v.z), least = speed - .35;
+    if (speed > 6 && left < least) { const k = least / Math.max(left, .01), fit = left > speed * .5; v = { x: fit ? v.x * k : v0.x * least / speed, y: v.y, z: fit ? v.z * k : v0.z * least / speed }; body.setLinvel(v, true); }
 
     let ax = 0, ay = 0, az = 0;
     if (!flying) {                                        // rolling slows us down
       const slow = this.t < 1.2 ? 0 : Math.min(stats.roll * rough + stats.drag * speed * speed, speed / STEP) / Math.max(speed, .01);
       ax -= v.x * slow; az -= v.z * slow;
+      if (this.fuel > 0 && running && wheels > 1 && fwd.x * v.x + fwd.z * v.z > 0) {      // engine: pushes only when slower than its speed
+        const gas = clamp((stats.engineSpeed - speed) / 3, 0, 1);
+        this.fuel -= gas * STEP; const push = gas * 7.5; ax += fwd.x * push; ay += fwd.y * push; az += fwd.z * push;
+      }
     } else {
       const slow = stats.drag * .35 * speed; ax -= v.x * slow; az -= v.z * slow;
       if (v.y < 0 && up.y > .3) ay += G * stats.glide;    // wings hold us up
-      ax += this.steerNow * 9 * -fwd.z; az += this.steerNow * 9 * fwd.x;
+      ax += this.steerNow * stats.air * -fwd.z; az += this.steerNow * stats.air * fwd.x;
       // Gently level out in the air, unless we just crashed (tumbling is funny!)
       const hopping = this.t - (this.hopT ?? -9) < 1.3;
       if (hopping || this.t - this.crashT > .6 || this.crashT === 0) {
@@ -143,7 +152,7 @@ export class Sim {
         const near = 1 - clamp((fall - .3) / .9, 0, 1), pitchGoal = slope * near + Math.atan2(v.y, Math.max(speed, 5)) * .6 * (1 - near), pitch = Math.asin(clamp(fwd.y, -1, 1));
         const right = rot(q, { x: 1, y: 0, z: 0 }), firm = hopping ? 4 : stats.steady, kp = 7 * firm, kd = 3.4 * Math.sqrt(firm);
         const tp = (pitchGoal - pitch) * kp, tr = Math.atan2(right.y, up.y) * kp, turn = Math.atan2(v.x, -v.z) - nose;
-        const ty = -Math.atan2(Math.sin(turn), Math.cos(turn)) * 2;
+        const ty = -Math.atan2(Math.sin(turn), Math.cos(turn)) * 5;
         const cw = w;
         body.setAngvel({
           x: cw.x + ((right.x * tp + fwd.x * tr) - cw.x * kd) * STEP,
@@ -167,7 +176,21 @@ export class Sim {
     this.bash(p, s);
     const before = body.linvel();
     this.world.step();
-    const after = body.linvel(), hit = Math.hypot(after.x - before.x, after.z - before.z);
+    let after = body.linvel();
+    // Hard landings: keep the speed that runs along the slope instead of slamming to a stop on an uphill.
+    const now = body.translation(), gs = -now.z, go = now.x - track.cx(gs);
+    if (up.y > .3 && now.y - track.ground(gs, go) < 2.2) {
+      const nx = -(track.ground(gs, go + .8) - track.ground(gs, go - .8)) / 1.6, nz = (track.ground(gs + .8, go) - track.ground(gs - .8, go)) / 1.6, l = Math.hypot(nx, 1, nz);
+      const into = (before.x * nx + before.y + before.z * nz) / l;               // speed straight into the ground
+      if (into < -5) {
+        const keep = .93, k = into / l, gx = (before.x - nx * k) * keep, gy = (before.y - k) * keep, gz = (before.z - nz * k) * keep;
+        if (Math.hypot(after.x, after.y, after.z) < Math.hypot(gx, gy, gz) && Math.hypot(after.x, after.z) < Math.hypot(gx, gz)) {
+          body.setLinvel({ x: gx, y: gy + 1, z: gz }, true); after = body.linvel();
+          const s0 = body.angvel(); body.setAngvel({ x: s0.x * .4, y: s0.y * .5, z: s0.z * .4 }, true);
+        }
+      }
+    }
+    const hit = Math.hypot(after.x - before.x, after.z - before.z);
     if (hit > 2.6) { if (hit > 4) this.crashT = this.t + (hit > 9 ? .5 : 0); this.emit('hit', { power: hit, x: p.x, y: p.y, z: p.z }); }
     this.wheels = wheels; this.speed = speed; this.off = off; this.s = s;
 

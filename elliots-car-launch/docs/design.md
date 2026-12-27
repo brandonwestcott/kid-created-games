@@ -13,13 +13,15 @@ A full 3D browser game. Pull a race car back in a giant slingshot, let go, and s
 ## Added while building
 
 - One realistic car model (CC BY 4.0, credited in `assets/CREDITS.md` and the settings panel) replaces the toy race cars. New cars are new paint and parts on the same body.
+- **Engines** (changed after playing): car upgrades alternate engine, wings, new car. An engine holds the car's speed up until its fuel runs out; each engine and each later car level adds speed. Before level 6 there is still no engine.
+- The road gets wilder with distance: blind ridges, cliffs, double humps, plunges and steps in a surprising order. The builder drives an imaginary car along so every ridge can be crossed.
 - Resume code: 8 characters that carry the three upgrade levels to another device.
 - Fast cars smash straight through trees and rocks. Without this, faster launches often went *less* far, because one tree trunk stopped the car dead.
 - To rebalance: change the numbers in `js/economy.js`, then run `node tools/playtest.mjs levels` and `node tools/playtest.mjs career`.
 
 ## Already settled
 
-- Pull to launch, then steer gently. There is **no engine**: only the slingshot, gravity and hills move the car.
+- Pull to launch, then steer gently. At first only the slingshot, gravity and hills move the car (engines come later as upgrades).
 - Race car hero.
 - Big numbers.
 - Mouse or touch.

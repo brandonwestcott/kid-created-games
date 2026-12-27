@@ -6,6 +6,7 @@
 export const CHUNK = 50;        // metres per piece of world
 export const ROW = 2;           // metres between terrain rows
 export const ROAD = 4.6;        // half the road width
+export const DECK = 7.6;        // half a bridge's width: wider than the road, so it is easy to hit at speed
 // Sideways positions of terrain points, measured from the middle of the road.
 export const COLS = (() => {
   const half = [0, 1.6, 3.2, 4.6, 5.8, 7.4, 9.5, 12, 15, 19, 24, 30, 38, 48, 60, 74, 90];
@@ -66,7 +67,7 @@ const FIRST_HILLS = [
   [-80, 3], [-30, .3], [-12, 0], [3, 0], [15, 1.7], [18, -3.2], [44, -11], [80, -11.6], [112, -10.8], [140, -12.8], [162, -13.4],
   [186, -10.8], [212, -15], [240, -16], [268, -14.4], [300, -17.6], [330, -16.4], [362, -20], [392, -18.2],
   [424, -22], [454, -20], [488, -24], [520, -22.3], [556, -27], [590, -25.4], [622, -29.5], [650, -29], [712, -29.6],
-  [738, -28.4], [770, -40], [806, -42], [838, -39.8], [874, -45], [906, -42.8], [942, -48], [966, -45.6], [1000, -54],
+  [738, -30.4], [770, -40], [806, -42], [838, -39.8], [874, -45], [906, -42.8], [942, -48], [966, -45.6], [1000, -54],
 ];
 // Rivers: start, end. The road crosses on a bridge; everything else is water.
 const FIRST_RIVERS = [[172, 202], [654, 708]];
@@ -79,13 +80,16 @@ export class Track {
     let y = FIRST_HILLS[0][1];
     this.pts = FIRST_HILLS.map(([s, h], i) => {
       const step = i ? h - FIRST_HILLS[i - 1][1] : 0;
-      y += s > 100 ? step * (step > 0 ? .45 : .8) : step;
+      // Each drop and the climb after it share a size, so smaller hills mix with big ones.
+      const size = s > 212 ? [1, 1.35, .75, 1.2, .8, 1.3, 1][Math.floor((i - 13) / 2) % 7] : 0;
+      const grow = 1 + .35 * clamp((s - 400) / 600, 0, 1);         // taller the further you go
+      y += size ? step * (step > 0 ? 1.9 : 1.4) * size * grow : s > 100 ? step * (step > 0 ? .45 : .8) : step;
       return [s, y];
     });
     this.rivers = [];
     this.lands = FIRST_LANDS.map(([s, id]) => ({ s, id }));
     this.r = rng(seed * 7919);
-    this.nextRiver = 1130;
+    this.nextRiver = 1130; this.zip = 5;
     this.chunks = new Map();
     for (const [a, b] of FIRST_RIVERS) this.addRiver(a, b);
   }
@@ -100,16 +104,35 @@ export class Track {
     while (pts[pts.length - 1][0] < s + 200) {
       const [s0, h0] = pts[pts.length - 1];
       // Far away the valley gets flatter, so going further always takes better upgrades.
-      const far = clamp((s0 - 1000) / 3500, 0, 1);
-      if (s0 >= this.nextRiver) {           // a flat run-up, bridge, then a drop
-        pts.push([s0 + 24, h0 - .6], [s0 + 74, h0 - 1.4], [s0 + 100, h0 - .4 - r()]);
-        this.addRiver(s0 + 24, s0 + 74, h0 - 1.4);
-        this.nextRiver = s0 + 380 + r() * 260;
+      const far = clamp((s0 - 1000) / 2200, 0, 1);
+      if (s0 >= this.nextRiver) {           // a run-up, bridge, then a drop
+        pts.push([s0 + 24, h0 - 2], [s0 + 74, h0 - 5], [s0 + 86, h0 - 5.6]);     // slopes down a little, so nobody gets stranded
+        this.addRiver(s0 + 24, s0 + 74, h0 - 5);
+        this.nextRiver = s0 + 380 + r() * 260; this.lastHill = 'river'; this.zip = Math.max(2, this.zip);
         continue;
       }
-      const len = 30 + r() * 12, drop = 3.2 + r() * 2.8;
-      const rise = drop * lerp(.25, .55, far) * (.8 + r() * .4);
-      pts.push([s0 + len, h0 - drop], [s0 + len + 24 + r() * 12, h0 - drop + rise]);
+      // Hills get wilder the further you go, and you never know what is behind the next ridge.
+      // Never two small ones in a row, and always a big drop after a river, to bring the speed back.
+      const wild = clamp((s0 - 900) / 2200, 0, 1), big = lerp(1, 1.75, wild);
+      let kinds = ['ripple', 'hill', 'hill', 'plunge', 'cliff', 'double', 'plunge'];
+      if (wild > .3) kinds.push('cliff', 'double', 'plunge', 'steps');
+      kinds = this.lastHill === 'river' ? ['plunge', 'cliff'] : kinds.filter(k => k !== this.lastHill);
+      const kind = kinds[Math.floor(r() * kinds.length)]; this.lastHill = kind;
+      let s = s0, y = h0; // An imaginary upgraded car drives along as we build. "zip" is its speed, counted as the height it could coast up.
+      // A climb is never higher than its zip allows, so any ridge can be crossed. Far away the climbs use up more of it.
+      const to = (ds, dy) => {
+        const lost = ds * (lerp(.046, .042, far) + .0032 * this.zip), spare = this.zip - lost;
+        if (dy > 0) dy = Math.min(dy, Math.max(.3, spare * lerp(.7, .95, far)));
+        this.zip = Math.max(1, spare - dy); s += ds; y += dy; pts.push([s, y]);
+      };
+      // How high to climb after falling d metres: always less than the drop, or slow cars would never get over.
+      const climb = d => { const up = Math.max(.6, (d - 2) * lerp(.4 + r() * .45, .72 + r() * .35, far)); to(18 + up * 3.4 + r() * 8, up); };
+      if (kind === 'ripple') { const d = 2.4 + r() * 1.6; to(20 + r() * 8, -d); climb(d); }
+      if (kind === 'hill') { const d = (5 + r() * 4) * big; to(26 + d * 1.4, -d); climb(d); }
+      if (kind === 'plunge') { const d = (9 + r() * 5) * big; to(32 + d * 1.5, -d); climb(d); }
+      if (kind === 'cliff') { const d = (6 + r() * 3) * big; to(9 + d * .9, -d); to(26 + r() * 14, -1.6); climb(d * .9); }           // flat, then the road just falls away
+      if (kind === 'double') { const d = (7 + r() * 3) * big; to(28 + d, -d); to(20, d * .28); to(15, -d * .22); to(20 + d, d * .24); }     // two humps close together
+      if (kind === 'steps') { for (let k = 0; k < 3; k++) { to(11, -(2.6 + r() * 1.8) * big * .8); to(17 + r() * 6, -.4); } }
     }
     const ids = Object.keys(LANDS);
     while (this.lands[this.lands.length - 1].s < s + 600) {
@@ -162,7 +185,7 @@ export class Track {
   // Height of whatever you would land on, bridges included.
   surface(s, off) {
     const g = this.ground(s, off);
-    return Math.abs(off) <= ROAD && this.rivers.some(v => s > v.a && s < v.b) ? Math.max(g, this.h(s)) : g;
+    return Math.abs(off) <= DECK && this.rivers.some(v => s > v.a && s < v.b) ? Math.max(g, this.h(s)) : g;
   }
 
   landIndex(s) { this.extend(s); let i = 0; while (i + 1 < this.lands.length && this.lands[i + 1].s <= s) i++; return i; }
@@ -233,7 +256,7 @@ export class Track {
   // A bridge: deck plus low side rails that rise gently out of the ground, so nothing hits a blunt end.
   bridge(r) {
     const a = r.a - 8, b = r.b + 8, n = Math.round((b - a) / ROW), pos = [], idx = [];
-    const prof = [[-ROAD - .5, -1], [-ROAD - .5, 1], [-ROAD, 1], [-ROAD, 0], [ROAD, 0], [ROAD, 1], [ROAD + .5, 1], [ROAD + .5, -1]];
+    const W = DECK, prof = [[-W - .5, -1], [-W - .5, 1], [-W, 1], [-W, 0], [W, 0], [W, 1], [W + .5, 1], [W + .5, -1]];
     for (let k = 0; k <= n; k++) {
       const s = a + (b - a) * k / n, up = Math.min(smooth(a, r.a, s), 1 - smooth(r.b, b, s));
       const deck = .06 * up;            // sits just above the road where they overlap

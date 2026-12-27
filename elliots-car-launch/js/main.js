@@ -39,8 +39,8 @@ function buy(card) {
   if (cost > data.coins) { sfx.no(); replay(card, 'nope'); return; }
   const before = { car: carLook(data.levels.car), sling: slingLook(data.levels.sling) };
   data.coins -= cost; data.levels[k]++; save(data); sfx.buy(); replay(card, 'bought'); drawMenu();
-  sim.stats = stats(data.levels);
-  if (k === 'car') { const a = carLook(data.levels.car); if (a.tier !== before.car.tier) evolve(`NEW CAR!\n${a.car.name}`); else if (a.parts.length !== before.car.parts.length) evolve(`GOT ${a.parts[a.parts.length - 1].toUpperCase()}!`); }
+  sim.stats = stats(data.levels); sim.fuel = sim.stats.fuel;
+  if (k === 'car') { const a = carLook(data.levels.car); if (a.tier !== before.car.tier) evolve(`NEW CAR!\n${a.car.name}`); else if (a.parts.length !== before.car.parts.length) { const part = a.parts[a.parts.length - 1]; evolve(/Engine/.test(part) ? `${part.toUpperCase()}!\nMORE SPEED!` : `GOT ${part.toUpperCase()}!`); }; }
   if (k === 'sling') { view.setSling(data.levels.sling); const a = slingLook(data.levels.sling); if (a.step !== before.sling.step) { banner(`${a.name} Slingshot!`); sfx.tada(); view.confetti(pose.p); } }
 }
 function evolve(text) {

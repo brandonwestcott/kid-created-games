@@ -80,6 +80,8 @@
 <script>
   // If a file fails to download, say so instead of loading forever.
   addEventListener('error', e => { if (e.target.tagName === 'SCRIPT') document.getElementById('loadText').innerHTML = location.protocol === 'file:' ? 'This game needs to be opened from the website, not straight from the file.' : 'Oh no, something did not download. <button onclick="location.reload()" style="padding:.4em 1em;border-radius:12px;color:#22304f">Try again</button>'; }, true);
+  // Stuck for 20 seconds? Offer another go.
+  setTimeout(() => { if (!window.carGame) document.getElementById('loadText').innerHTML = 'This is taking a long time… <button onclick="location.reload()" style="padding:.4em 1em;border-radius:12px;color:#22304f">Try again</button>'; }, 20000);
 </script>
 <script type="module" src="js/main.js"></script>
 </body>

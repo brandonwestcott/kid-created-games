@@ -48,7 +48,7 @@ export class View {
     const loader = new GLTFLoader(); let n = 0;
     const special = ['sports-car'], all = [...NATURE, ...special];
     await Promise.all(all.map(async name => {
-      const g = await loader.loadAsync(`assets/${name}.glb`);
+      let g; for (let go = 1; !g; go++) try { g = await loader.loadAsync(`assets/${name}.glb`); } catch (e) { if (go === 3) throw e; await new Promise(r => setTimeout(r, 400 * go)); }   // shaky wifi: try again
       if (NATURE.includes(name)) { this.models[name] = this.bake(g.scene, name); if (SNOW[name]) this.models[SNOW[name]] = this.bake(g.scene, name, true); } else this.models[name] = g.scene;
       progress?.(++n / all.length);
     }));
@@ -220,7 +220,7 @@ export class View {
   // ---------- car ----------
   // The car model has parts named paint, trim, glass, head, tail... and one wheel (w_rim, w_tire) used four times.
   buildCar(level) {
-    const look = carLook(level), group = new THREE.Group(), body = new THREE.Group(), wheels = [], has = p => look.parts.includes(p), src = this.models['sports-car'], K = 1.02;
+    const look = carLook(level), group = new THREE.Group(), body = new THREE.Group(), wheels = [], has = p => look.all.includes(p), src = this.models['sports-car'], K = 1.02;
     const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMap: this.env, envMapIntensity: .8, ...extra });
     const gloss = c => new THREE.MeshPhysicalMaterial({ color: c, metalness: .5, roughness: .42, clearcoat: .7, clearcoatRoughness: .05, envMap: this.env, envMapIntensity: .42 });
     const mats = {
@@ -243,9 +243,9 @@ export class View {
       add(1.9, .05, .4, 0, .3, 0, mats.black).rotation.x = .12; for (const s of [-1, 1]) { add(.06, .3, .22, s * .55, .14, -.02, mats.black); add(.04, .22, .46, s * .96, .32, 0, mats.paint); }
       g.position.set(0, .98, 1.72); body.add(g);
     }
-    const wing = look.parts.find(p => /Wings/.test(p));
+    const wing = look.all.find(p => /Wings/.test(p));
     if (wing) {
-      const span = { 'Glider Wings': 1.9, 'Big Wings': 2.5, 'Mega Wings': 3, 'Giant Wings': 3.6 }[wing];
+      const span = { 'Glider Wings': 1.25, 'Big Wings': 1.65, 'Mega Wings': 2, 'Giant Wings': 2.4, 'Super Wings': 2.8 }[wing];
       for (const s of [-1, 1]) {
         const sh = new THREE.Shape([[0, -.7], [span, .25], [span, .75], [0, .8]].map(p => new THREE.Vector2(p[0], -p[1])));
         const w = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .06, bevelEnabled: false }).rotateX(-Math.PI / 2), mats.trim), tip = new THREE.Mesh(new THREE.BoxGeometry(.08, .45, .55), mats.paint);
@@ -253,7 +253,7 @@ export class View {
       }
     }
     body.position.y = -RIDE; group.add(body);
-    return { group, body, wheels, look, spin: 0, r, trail: look.parts.find(p => /Trail/.test(p)) };
+    return { group, body, wheels, look, spin: 0, r, trail: look.all.find(p => /Trail/.test(p)) };
   }
   setCar(level) { if (this.car) { this.scene.remove(this.car.group); this.car.group.traverse(o => { if (o.isMesh) o.material.dispose(); }); } this.car = this.buildCar(level); this.scene.add(this.car.group); }
   setSling(level) {
