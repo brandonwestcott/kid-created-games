@@ -15,6 +15,7 @@ A full 3D browser game. Pull a race car back in a giant slingshot, let go, and s
 - One realistic car model (CC BY 4.0, credited in `assets/CREDITS.md` and the settings panel) replaces the toy race cars. New cars are new paint and parts on the same body.
 - **Engines** (changed after playing): car upgrades alternate engine, wings, new car. An engine holds the car's speed up until its fuel runs out; each engine and each later car level adds speed. Before level 6 there is still no engine.
 - The road gets wilder with distance: blind ridges, cliffs, double humps, plunges and steps in a surprising order. The builder drives an imaginary car along so every ridge can be crossed.
+- Double money: after each run, solving a 2nd grade maths problem (50% addition up to 999, 30% times tables, 20% subtraction under 100, set in `js/math.js`) pays the run's coins again. Wrong answers cost nothing and give a hint.
 - Resume code: 8 characters that carry the three upgrade levels to another device.
 - Fast cars smash straight through trees and rocks. Without this, faster launches often went *less* far, because one tree trunk stopped the car dead.
 - To rebalance: change the numbers in `js/economy.js`, then run `node tools/playtest.mjs levels` and `node tools/playtest.mjs career`.

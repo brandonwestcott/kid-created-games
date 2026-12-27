@@ -5,6 +5,7 @@ import { Track, clamp } from './track.js';
 import { Sim, STEP } from './sim.js';
 import { View } from './view.js';
 import { BALANCE, load, save, fresh, price, incomeOf, stats, short, carLook, slingLook, makeCode, readCode } from './economy.js';
+import { makeProblem } from './math.js';
 import { sfx, unlock, setMuted, rolling } from './audio.js';
 
 const $ = id => document.getElementById(id), show = (el, on) => el.classList.toggle('hide', !on);
@@ -71,15 +72,41 @@ function letGo() {
 function finish() {
   const m = sim.metres, coins = Math.round(m * incomeOf(data.levels.income)), record = m > data.best && data.runs > 0;
   data.runs++; data.best = Math.max(data.best, m); data.coins += coins; save(data);       // saved right away, even if the page is closed now
-  pay = { m, coins, record, shown: 0, done: false }; setMode('result');
+  pay = { m, coins, record, from: 0, to: coins, start: .8, shown: 0, done: false }; $('double').classList.toggle('hide', coins < 1); setMode('result');
   view.plantFlag(track, sim.best, sim.off || 0); if (record) { sfx.record(); view.confetti({ x: view.flag.position.x, y: view.flag.position.y + 2, z: view.flag.position.z }); }
   $('metres').textContent = ''; $('resMetres').textContent = m.toLocaleString('en-US') + ' m'; $('resCoins').lastElementChild.textContent = '0';
   $('newRecord').style.display = record ? '' : 'none';
 }
 function next() {
-  if (mode !== 'result' || busy || modeT < .5) return;
+  if (mode !== 'result' || busy || modeT < .5 || problem) return;
   busy = true; sfx.click(); $('iris').classList.add('shut'); setTimeout(() => { newRun(); $('iris').classList.remove('shut'); replay($('wallet'), 'pop'); busy = false; }, 320);
 }
+
+// ---------- double money: solve a maths problem to get the run's coins again ----------
+let problem = null, typed = '', misses = 0;
+function drawMath(note = '') { $('mathText').textContent = problem.text; $('mathAnswer').textContent = typed || '?'; $('mathNote').textContent = note; }
+function openMath() {
+  if (mode !== 'result' || busy || problem) return;
+  problem = makeProblem(); typed = ''; misses = 0; sfx.click(); show($('result'), false); show($('math'), true); document.activeElement?.blur(); drawMath();
+}
+function closeMath() { problem = null; show($('math'), false); show($('result'), true); }
+function mathKey(k) {
+  if (!problem) return;
+  if (k === 'back') { typed = typed.slice(0, -1); sfx.click(); return drawMath(); }
+  if (k !== 'ok') { if (typed.length < 3) typed += k; sfx.click(); return drawMath(); }
+  if (!typed) return;
+  if (+typed !== problem.answer) {                  // wrong answers cost nothing: try as often as you like, with a hint
+    misses++; typed = ''; sfx.no(); replay($('problem'), 'nope'); return drawMath(misses > 1 ? problem.hint : 'So close! Try again!');
+  }
+  data.coins += pay.coins; save(data); closeMath(); $('double').classList.add('hide');
+  Object.assign(pay, { from: pay.coins, to: pay.coins * 2, start: modeT, shown: 0, done: false });
+  sfx.record(); banner('DOUBLE MONEY!'); view.confetti({ x: view.flag.position.x, y: view.flag.position.y + 2, z: view.flag.position.z });
+}
+for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok']) {
+  const b = document.createElement('button'); b.textContent = { back: '⌫', ok: '✓' }[k] || k; b.className = k; b.setAttribute('aria-label', { back: 'Erase', ok: 'Check answer' }[k] || k);
+  b.addEventListener('click', () => { mathKey(k); b.blur(); }); $('pad').append(b);
+}
+$('double').addEventListener('click', openMath); $('mathSkip').addEventListener('click', () => { sfx.click(); closeMath(); });
 
 function events() {
   for (const e of sim.drain()) {
@@ -109,9 +136,9 @@ function tick(dt) {
       if (!passed && data.best > 30 && sim.best > data.best) { passed = true; view.record.visible = false; banner('NEW RECORD!'); sfx.record(); view.confetti({ x: now.p.x, y: now.p.y + 1, z: now.p.z - 6 }); }
       if (modeT > 6) hint('');
     } else if (modeT > (sim.wet ? 1 : .7)) {
-      show($('result'), true);
+      show($('result'), !problem);
       if (!pay.done) {
-        const t = clamp((modeT - .8) / 1.1, 0, 1), v = pay.coins * (1 - Math.pow(1 - t, 3)); if (Math.floor(t * 18) > pay.shown) { pay.shown = Math.floor(t * 18); sfx.count(t); }
+        const t = clamp((modeT - pay.start) / 1.1, 0, 1), v = pay.from + (pay.to - pay.from) * (1 - Math.pow(1 - t, 3)); if (Math.floor(t * 18) > pay.shown) { pay.shown = Math.floor(t * 18); sfx.count(t); }
         $('resCoins').lastElementChild.textContent = short(v); if (t >= 1) { pay.done = true; sfx.paid(); }
       }
     }
@@ -151,6 +178,11 @@ canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel
 const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowDown: 'pull', ' ': 'pull', s: 'pull', S: 'pull' };
 addEventListener('keydown', e => {
   if (!$('grownup').classList.contains('hide')) return;
+  if (problem) {                                    // number keys work too
+    const k = /^[0-9]$/.test(e.key) ? e.key : { Enter: 'ok', Backspace: 'back' }[e.key];
+    if (e.key === 'Escape') closeMath(); else if (k && !(k === 'ok' && e.target.closest?.('#math button'))) { e.preventDefault(); mathKey(k); }
+    return;
+  }
   const k = KEYS[e.key]; if (!k && e.key !== 'Enter') return; if (e.target.closest?.('button, a') && [' ', 'Enter'].includes(e.key)) return;
   e.preventDefault(); unlock(); if (e.repeat) return;
   if (mode === 'result' && (k === 'pull' || e.key === 'Enter')) return next();
