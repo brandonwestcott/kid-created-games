@@ -247,11 +247,13 @@ $('codeCopy').addEventListener('click', async () => {
   setTimeout(() => { $('codeCopy').textContent = 'Copy'; }, 1500);
 });
 
-// Starting over needs a grown-up sum
-let answer = 0;
-$('reset').addEventListener('click', () => { const a = 6 + Math.floor(Math.random() * 7), b = 6 + Math.floor(Math.random() * 7); answer = a * b; $('sumText').textContent = `${a} × ${b}`; $('sum').value = ''; $('code').textContent = makeCode(data); $('codeIn').value = ''; checkCode(); show($('grownup'), true); });
+// Settings. Starting over asks again in its own pop-up, and the box must be ticked first
+$('reset').addEventListener('click', () => { $('code').textContent = makeCode(data); $('codeIn').value = ''; checkCode(); show($('sure'), false); show($('grownup'), true); });
 $('keep').addEventListener('click', () => show($('grownup'), false));
-$('wipe').addEventListener('click', () => { if (+$('sum').value !== answer) { replay($('sum'), 'nope'); return; } data = { ...fresh(), muted: data.muted }; save(data); show($('grownup'), false); view.setSling(1); drawCar(); newRun(); });
+$('startOver').addEventListener('click', () => { $('sureCheck').checked = false; $('wipe').disabled = true; show($('sure'), true); $('sureNo').focus(); });
+$('sureCheck').addEventListener('change', () => { $('wipe').disabled = !$('sureCheck').checked; });
+$('sureNo').addEventListener('click', () => { show($('sure'), false); $('startOver').focus(); });
+$('wipe').addEventListener('click', () => { data = { ...fresh(), muted: data.muted }; save(data); show($('sure'), false); show($('grownup'), false); view.setSling(1); drawCar(); newRun(); });
 
 // ---------- go! ----------
 (async () => {

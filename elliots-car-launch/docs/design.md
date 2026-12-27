@@ -94,7 +94,7 @@ Every five levels triggers an **evolution**: the car spins in a starburst and co
 
 - **Folder:** `elliots-car-launch/`, linked from the home page. Plain JavaScript modules with no build step: physics, track, car, camera, economy, interface and sound are separate files.
 - **Libraries:** three.js and Rapier are saved inside the folder, so the game does not depend on another website.
-- **Saving:** coins, upgrades and best distance are kept in the browser, with a reset button behind a grown-up check.
+- **Saving:** coins, upgrades and best distance are kept in the browser, with a reset button that asks again in a pop-up with a checkbox.
 - **Screens:** works in portrait and landscape.
 
 ## Build order

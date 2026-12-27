@@ -91,11 +91,17 @@
     <p id="codeNote" role="status"></p>
     <button id="keep">Keep playing</button>
     <hr>
-    <h3>Grown-ups: start over</h3>
-    <p>Start over from the very beginning? All coins, upgrades and records will be erased.</p>
-    <p><label for="sum">To confirm, what is <b id="sumText"></b>?</label> <input id="sum" inputmode="numeric" autocomplete="off"></p>
-    <button id="wipe" class="danger">Erase and start over</button>
+    <button id="startOver" class="danger">Start over…</button>
     <p class="credit">Car: simplified from <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> by Eric Chadwick, © Darmstadt Graphics Group GmbH, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scenery: Kenney (CC0).</p>
+  </div>
+  <div id="sure" class="hide" role="alertdialog" aria-modal="true" aria-labelledby="sureTitle" aria-describedby="sureText">
+    <div class="panel">
+      <h2 id="sureTitle">Start over?</h2>
+      <p id="sureText">All coins, upgrades and records will be erased. You can't undo this!</p>
+      <label><input id="sureCheck" type="checkbox"> Yes, erase everything</label>
+      <button id="wipe" class="danger" disabled>Erase and start over</button>
+      <button id="sureNo">No, go back</button>
+    </div>
   </div>
 </div>
 

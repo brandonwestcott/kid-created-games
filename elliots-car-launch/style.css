@@ -50,9 +50,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 4px solid 
 .panel { background: #1d2c4ee6; border-radius: 28px; padding: 18px 34px 24px; text-align: center; min-width: min(360px, 90vw); animation: rise .3s; }
 #resMetres { font-size: clamp(38px, 8vmin, 72px); } #newRecord { color: #ffe14d; font-size: clamp(25px, 5vmin, 44px); animation: pulse .7s infinite; }
 #resCoins { font-size: clamp(38px, 8vmin, 70px); display: flex; align-items: center; justify-content: center; gap: .25em; margin: 4px 0 14px; } #resCoins .coin { font-size: .85em; }
-#next, #keep { background: #2fce62; border-radius: 18px; padding: .4em 1.2em; font-size: clamp(27px, 5.6vmin, 46px); box-shadow: 0 6px 0 #1c8f41; } #next:active { transform: translateY(5px); box-shadow: none; }
+#next, #keep, #sureNo { background: #2fce62; border-radius: 18px; padding: .4em 1.2em; font-size: clamp(27px, 5.6vmin, 46px); box-shadow: 0 6px 0 #1c8f41; } #next:active { transform: translateY(5px); box-shadow: none; }
 #grownup .panel { max-width: 440px; background: #fff; color: #22304f; } #grownup p { margin: 12px 0; font-size: 18px; line-height: 1.4; } #grownup input { font: inherit; width: 90px; padding: 6px; text-align: center; border: 3px solid #a4adbb; border-radius: 10px; }
-#keep, .danger { display: block; width: 100%; margin-top: 12px; color: #fff; font-size: 22px; padding: .6em; border-radius: 14px; } .danger { background: #d9453d; }
+#keep, #sureNo, .danger { display: block; width: 100%; margin-top: 12px; color: #fff; font-size: 22px; padding: .6em; border-radius: 14px; } .danger { background: #d9453d; } .danger:disabled { background: #a4adbb; cursor: default; }
 
 #evolve { position: fixed; inset: 0; pointer-events: none; display: grid; place-items: end center; padding-bottom: 14vh; } #evolve b { font-size: clamp(36px, 10vmin, 96px); color: #ffe14d; text-align: center; animation: pop .5s; }
 #iris { position: fixed; left: 50%; top: 50%; width: 0; height: 0; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 200vmax #101a30; width: 250vmax; height: 250vmax; margin: -125vmax; transform: scale(1); transition: transform .28s ease-in; } #iris.shut { transform: scale(0); }
@@ -87,6 +87,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 4px solid 
 #pad .ok { background: #2fce62; box-shadow: 0 4px 0 #1c8f41; } #pad .back { background: #6b7690; }
 @media (max-height: 520px) { #math .panel { display: flex; gap: 22px; align-items: center; width: auto; max-width: 720px; padding: 12px 20px; } #math .ask { width: 340px; } #pad { width: 220px; margin: 0; } #pad button { padding: 5px 0; font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { #double { animation: none; } }
+
+/* "Start over?" pop-up, on top of the settings */
+#sure { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0009; z-index: 6; }
+#sure label { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px; font-size: 20px; cursor: pointer; } #sure input { width: 30px; height: 30px; margin: 0; flex: none; accent-color: #d9453d; }
 
 /* Rockets: one button, half way down the right side, to earn a rocket and later to fire it */
 #rocket { pointer-events: auto; position: absolute; right: max(14px, env(safe-area-inset-right)); top: 50%; width: 104px; margin-top: -56px; padding: 0; background: none; display: grid; justify-items: center; touch-action: none; }
