@@ -119,10 +119,12 @@ node tools/browser/serve.mjs &                          # port 8792
 node tools/browser/e2e.mjs mouse                        # also: keys, touch, dialogs
 node tools/browser/math.mjs phone 360 740               # double money at any screen size
 node tools/browser/rocket.mjs phone 360 740 touch       # rockets: unlock, earn, fire (leave out touch for a mouse)
+node tools/browser/iphone.mjs                           # every screen at 8 iPhone sizes in WebKit; or pick: se,i15,land
 node tools/browser/warp.mjs look 900 640 '{"coins":1,"best":0,"runs":9,"levels":{"sling":9,"car":9,"income":9}}' 1500:25
                                                         # screenshot at 1,500 m, moving 25 m/s
 ```
 
+- `iphone.mjs` needs a `playwright-core` that matches the installed WebKit (1.59 for `webkit_mac14_arm64_special-2251`). It does not use `SHELL_BIN`.
 - npm needs `--cache <temp folder>`: the normal cache has a permissions problem.
 - Screenshots go to `$OUT`, or a `car-launch-shots` temp folder.
 - "FAILED ... ERR_ABORTED" lines for models are harmless noise from the test browser.
