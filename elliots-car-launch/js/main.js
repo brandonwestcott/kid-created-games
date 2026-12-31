@@ -98,22 +98,26 @@ function next() {
 }
 
 // ---------- maths: solve one to get the run's coins again (after a run) or to earn a rocket (before it) ----------
-let problem = null, forRocket = false, typed = '', misses = 0;
+let problem = null, forRocket = false, typed = '';
+const waiting = { double: null, rocket: null };     // each button keeps its problem until it is solved, so "No thanks" does not swap it
+// The first miss says try again, later ones show the hint
+const missNote = () => !problem.misses ? '' : problem.misses > 1 ? problem.hint : 'So close! Try again!';
 function drawMath(note = '') { $('mathText').textContent = problem.text; $('mathAnswer').textContent = typed || '?'; $('mathNote').textContent = note; }
 function openMath() {
   forRocket = mode === 'menu'; if (busy || problem || (forRocket ? !rocketsOpen(data.levels) || sim.rocket !== 'none' : mode !== 'result')) return;
   $('mathTitle').textContent = forRocket ? 'Solve it to get a rocket!' : 'Solve it to double your money!';
-  problem = makeProblem(); typed = ''; misses = 0; sfx.click(); show($('result'), false); show($('math'), true); document.activeElement?.blur(); drawMath();
+  problem = waiting[forRocket ? 'rocket' : 'double'] ||= { ...makeProblem(), misses: 0 }; typed = ''; sfx.click(); show($('result'), false); show($('math'), true); document.activeElement?.blur(); drawMath(missNote());
 }
 function closeMath() { problem = null; show($('math'), false); show($('result'), mode === 'result'); }
 function mathKey(k) {
   if (!problem) return;
   if (k === 'back') { typed = typed.slice(0, -1); sfx.click(); return drawMath(); }
-  if (k !== 'ok') { if (typed.length < 3) typed += k; sfx.click(); return drawMath(); }
+  if (k !== 'ok') { if (typed.length < 4) typed += k; sfx.click(); return drawMath(); }
   if (!typed) return;
   if (+typed !== problem.answer) {                  // wrong answers cost nothing: try as often as you like, with a hint
-    misses++; typed = ''; sfx.no(); replay($('problem'), 'nope'); return drawMath(misses > 1 ? problem.hint : 'So close! Try again!');
+    problem.misses++; typed = ''; sfx.no(); replay($('problem'), 'nope'); return drawMath(missNote());
   }
+  waiting[forRocket ? 'rocket' : 'double'] = null;
   if (forRocket) { closeMath(); sim.giveRocket(); drawRocket(); sfx.tada(); banner('ROCKET READY!'); view.confetti(pose.p); return; }
   data.coins += pay.coins; save(data); closeMath(); $('double').classList.add('hide');
   Object.assign(pay, { from: pay.coins, to: pay.coins * 2, start: modeT, shown: 0, done: false });

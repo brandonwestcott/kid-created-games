@@ -34,7 +34,7 @@ async function one(n) {
     await p.goto('http://127.0.0.1:8792/elliots-car-launch/index.html');
     await start({ sling: 128, car: 19, income: 122, rocket: 1 }); await look('three');
     await start({ sling: 128, car: 119, income: 122, rocket: 125 }); await look('menu');
-    await tap('rocket'); await p.evaluate(() => { document.getElementById('mathText').textContent = '888 + 888'; for (const x of '888') document.querySelector(`#pad button:nth-child(8)`).click(); document.getElementById('mathText').textContent = '888 + 888'; }); await look('maths'); await tap('mathSkip');
+    await tap('rocket'); await p.evaluate(() => { document.getElementById('mathText').textContent = '888 + 888'; for (const x of '8888') document.querySelector(`#pad button:nth-child(8)`).click(); document.getElementById('mathText').textContent = '888 + 888'; }); await look('maths'); await tap('mathSkip');
     await tap('reset'); await look('settings'); await tap('startOver'); await tap('sureCheck'); await look('sure'); await tap('sureNo'); await tap('keep');
     await p.evaluate(() => { carGame.sim.giveRocket(); }); await p.keyboard.down('ArrowDown'); await p.waitForTimeout(1200); await p.keyboard.up('ArrowDown'); await p.waitForTimeout(900); await look('run');
     await p.evaluate(() => carGame.sim.finish()); await p.waitForTimeout(2300); await look('result');

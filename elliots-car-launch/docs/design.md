@@ -15,7 +15,8 @@ A full 3D browser game. Pull a race car back in a giant slingshot, let go, and s
 - One realistic car model (CC BY 4.0, credited in `assets/CREDITS.md` and the settings panel) replaces the toy race cars. New cars are new paint and parts on the same body.
 - **Engines** (changed after playing): car upgrades alternate engine, wings, new car. An engine holds the car's speed up until its fuel runs out; each engine and each later car level adds speed. Before level 6 there is still no engine.
 - The road gets wilder with distance: blind ridges, cliffs, double humps, plunges and steps in a surprising order. The builder drives an imaginary car along so every ridge can be crossed.
-- Double money: after each run, solving a 2nd grade maths problem (50% addition up to 999, 30% times tables, 20% subtraction under 100, set in `js/math.js`) pays the run's coins again. Wrong answers cost nothing and give a hint.
+- Double money: after each run, solving a 2nd grade maths problem pays the run's coins again. Wrong answers cost nothing and give a hint. "No thanks" keeps the same problem waiting until it is solved (the rocket has its own).
+- Maths levels are sets in `js/math/`, listed in `js/math.js`. Only "2nd grade math" (`grade2.js`) exists so far, and there is no setting to choose one yet. Its rules: 40% addition where only one place carries, 25% multiplication (12 × 12 table, and ×5 and ×10 up to 99), 20% subtraction that changes one place or stays close, 15% division up to 20. Check them with `node tools/mathtest.mjs`.
 - **Rockets** (car level 20 and up): solve a maths problem before the launch to earn one rocket for that run, then tap to fire it. A fourth card makes it burn longer.
 - Resume code: 9 letters that carry the four upgrade levels and roughly the best distance to another device.
 - Fast cars smash straight through trees and rocks. Without this, faster launches often went *less* far, because one tree trunk stopped the car dead.

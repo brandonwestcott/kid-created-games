@@ -38,6 +38,9 @@ and code are our own. It deliberately breaks the repo's "one small self-containe
     20% subtraction under 100. About 2nd grade level.
 11. From car level 20: rockets. A button half way down the right side gives a maths problem before the launch; solving it earns
     one rocket for that run only. The player fires it with the same button. A 4th tile upgrades how long it burns.
+12. "No thanks" keeps the same maths problem. Maths levels are sets, starting with "2nd grade math"; no setting for it yet.
+    New rules replace the mix in 10: one carry at most, simple subtraction, the 12 × 12 table plus ×5 and ×10 up to 99, and
+    division up to 20. The exact allowed and not allowed examples are in `tools/mathtest.mjs`.
 
 ## How it is built
 
@@ -50,9 +53,11 @@ Plain JavaScript modules, no build step. three.js 0.188.0 and Rapier 0.21.0 (phy
 | `js/economy.js` | Prices, coins, car and slingshot evolutions, how upgrades change physics (`stats`), resume code, saving |
 | `js/view.js` | Everything drawn: land, car, slingshot, camera, particles |
 | `js/main.js` | Screens, input, game loop, results, double money, settings panel |
-| `js/math.js` | Maths problems and hints. The mix and limits are at the top |
+| `js/math.js` | The list of maths levels, and which one is used |
+| `js/math/grade2.js` | The "2nd grade math" set: problems, rules and hints. The mix and limits are at the top |
 | `js/audio.js` | All sounds, made with Web Audio |
 | `tools/playtest.mjs` | Automated player for checking balance (Node only) |
+| `tools/mathtest.mjs` | Checks the maths rules on many random problems (Node only) |
 | `tools/browser/` | Browser tests |
 | `tools/bake-car.mjs` | How `assets/sports-car.glb` was made |
 
@@ -109,6 +114,8 @@ node tools/playtest.mjs rockets 20 1,10  # what a rocket adds: car levels, rocke
 node tools/playtest.mjs trace 30 30 16   # one run in detail: slingshot, car, seed
 node tools/playtest.mjs zoom 30 30 16    # tick by tick around crashes
 ```
+
+Maths rules: `node tools/mathtest.mjs`
 
 Browser (needs to run outside the sandbox, which the user's settings allow):
 
